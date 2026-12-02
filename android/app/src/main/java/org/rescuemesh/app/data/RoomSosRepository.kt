@@ -5,11 +5,12 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.rescuemesh.app.SosCategory
+import org.rescuemesh.app.ReceivedDemoSosStore
 import org.rescuemesh.app.SosLocation
 import org.rescuemesh.app.SosRepository
 import org.rescuemesh.app.TestSos
 
-internal class RoomSosRepository(private val dao: TestSosDao) : SosRepository {
+internal class RoomSosRepository(private val dao: TestSosDao) : SosRepository, ReceivedDemoSosStore {
     override fun observeHistory(): Flow<List<TestSos>> = dao.observeHistory().map { entries ->
         entries.map { entry ->
             val fix = if (entry.latitude != null && entry.longitude != null &&
@@ -31,17 +32,20 @@ internal class RoomSosRepository(private val dao: TestSosDao) : SosRepository {
     }
 
     override suspend fun save(request: TestSos) {
-        dao.insertIfAbsent(
-            TestSosEntity(
-                id = request.id.toString(),
-                category = request.category.name,
-                note = request.note,
-                createdAtMillis = request.createdAt.toEpochMilli(),
-                latitude = request.location?.latitude,
-                longitude = request.location?.longitude,
-                accuracyMeters = request.location?.accuracyMeters,
-                fixCapturedAtMillis = request.location?.capturedAt?.toEpochMilli(),
-            ),
-        )
+        dao.insertIfAbsent(request.toEntity())
     }
+
+    override suspend fun persist(request: TestSos): Boolean = dao.persistDemo(request.toEntity())
+
+    private fun TestSos.toEntity() =
+            TestSosEntity(
+                id = id.toString(),
+                category = category.name,
+                note = note,
+                createdAtMillis = createdAt.toEpochMilli(),
+                latitude = location?.latitude,
+                longitude = location?.longitude,
+                accuracyMeters = location?.accuracyMeters,
+                fixCapturedAtMillis = location?.capturedAt?.toEpochMilli(),
+            )
 }

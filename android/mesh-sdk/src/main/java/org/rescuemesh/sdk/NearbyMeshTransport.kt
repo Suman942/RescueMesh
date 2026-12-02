@@ -81,6 +81,10 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
     override fun confirmConnection(peerId: String, matches: Boolean) = withSession {
         val peer = peers[peerId] ?: return@withSession
         if (peer.phase != PeerPhase.VERIFYING) return@withSession
+        if (matches && peer.verificationCode.isNullOrBlank()) {
+            report("No verification code is available. Reject the connection and try again.")
+            return@withSession
+        }
         peers[peerId] = peer.copy(phase = PeerPhase.CONNECTING, verificationCode = null)
         publish()
         val decision = if (matches) {

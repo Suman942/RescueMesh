@@ -18,7 +18,7 @@ enum class SosCategory(@StringRes val label: Int) {
     SUPPLIES(R.string.category_supplies), OTHER(R.string.category_other),
 }
 
-enum class RescueTab { SOS, HISTORY }
+enum class RescueTab { SOS, HISTORY, MESH }
 
 data class TestSos(
     val id: UUID,
@@ -80,7 +80,7 @@ class RescueViewModel(
 
     fun selectTab(tab: RescueTab) {
         if (!state.value.saving) {
-            if (tab == RescueTab.HISTORY) stopLocationSearch()
+            if (tab != RescueTab.SOS) stopLocationSearch()
             setState(state.value.copy(tab = tab, reviewOpen = false, saveFailed = false))
         }
     }

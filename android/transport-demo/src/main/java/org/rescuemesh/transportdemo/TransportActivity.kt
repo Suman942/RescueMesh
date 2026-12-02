@@ -19,6 +19,7 @@ import org.rescuemesh.sdk.PeerPhase
 import org.rescuemesh.sdk.SessionPhase
 import org.rescuemesh.sdk.TransportEvent
 import org.rescuemesh.sdk.TransportState
+import org.rescuemesh.sdk.TRANSPORT_DEMO_SERVICE_ID
 import kotlin.random.Random
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -40,7 +41,7 @@ class TransportActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        transport = NearbyMeshTransport(this, "org.rescuemesh.transportdemo.v1")
+        transport = NearbyMeshTransport(this, TRANSPORT_DEMO_SERVICE_ID)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(24))

@@ -23,6 +23,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlin.random.Random
+import org.rescuemesh.sdk.NearbyMeshTransport
+import org.rescuemesh.sdk.NearbyPermissions
+import org.rescuemesh.sdk.TRANSPORT_DEMO_SERVICE_ID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,13 +34,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val viewModel: RescueViewModel = viewModel(factory = RescueViewModelFactory)
+            val mesh: MeshSessionViewModel = viewModel(factory = MeshSessionViewModelFactory)
+            val enrollment: EnrollmentViewModel = viewModel(factory = EnrollmentViewModelFactory)
             val state by viewModel.state.collectAsStateWithLifecycle()
-            LifecycleEventEffect(Lifecycle.Event.ON_STOP, onEvent = viewModel::stopLocationSearch)
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+                viewModel.stopLocationSearch()
+                mesh.stop()
+            }
             val locationPermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions(),
             ) {
                 if (hasPreciseLocation()) viewModel.captureLocation()
                 else viewModel.locationPermissionUnavailable()
+            }
+            val nearbyPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions(),
+            ) {
+                if (NearbyPermissions.missing(this).isEmpty()) mesh.start()
+                else mesh.permissionDenied()
             }
             val dark = isSystemInDarkTheme()
             SideEffect {
@@ -59,10 +74,42 @@ class MainActivity : ComponentActivity() {
                         ))
                     },
                     onRemoveLocation = viewModel::removeLocation,
-                    onOpenLocationPermissions = {
-                        startActivity(Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null),
-                        ))
+                    onOpenLocationPermissions = ::openAppPermissions,
+                    meshContent = {
+                        val transportState by mesh.state.collectAsStateWithLifecycle()
+                        val feedback by mesh.feedback.collectAsStateWithLifecycle()
+                        val delivery by mesh.delivery.collectAsStateWithLifecycle()
+                        val receipt by mesh.receipt.collectAsStateWithLifecycle()
+                        MeshScreen(
+                            state = transportState,
+                            displayName = mesh.displayName,
+                            feedback = feedback,
+                            delivery = delivery,
+                            receipt = receipt,
+                            onSendDemo = mesh::sendDemo,
+                            onStart = {
+                                val missing = NearbyPermissions.missing(this)
+                                if (missing.isEmpty()) mesh.start()
+                                else {
+                                    val location = listOf(
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    )
+                                    val request = if (missing.any { it in location }) (missing + location).distinct()
+                                    else missing
+                                    nearbyPermission.launch(request.toTypedArray())
+                                }
+                            },
+                            onStop = mesh::stop,
+                            onOpenPermissions = ::openAppPermissions,
+                            onConnect = mesh::connect,
+                            onConfirm = mesh::confirm,
+                            onDisconnect = mesh::disconnect,
+                            enrollmentContent = {
+                                val status by enrollment.status.collectAsStateWithLifecycle()
+                                EnrollmentPanel(status, enrollment::enroll)
+                            },
+                        )
                     },
                 )
             }
@@ -71,6 +118,23 @@ class MainActivity : ComponentActivity() {
 
     private fun hasPreciseLocation(): Boolean =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun openAppPermissions() {
+        startActivity(Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null),
+        ))
+    }
+}
+
+private val MeshSessionViewModelFactory = viewModelFactory {
+    initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
+        MeshSessionViewModel(
+            NearbyMeshTransport(app, TRANSPORT_DEMO_SERVICE_ID),
+            app.getString(R.string.mesh_device_alias, Random.nextInt(1000, 10000)),
+            app.sosRepository,
+        )
+    }
 }
 
 private val RescueViewModelFactory = viewModelFactory {
@@ -78,4 +142,8 @@ private val RescueViewModelFactory = viewModelFactory {
         val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
         RescueViewModel(createSavedStateHandle(), app.sosRepository, app.sosLocationSource)
     }
+}
+
+private val EnrollmentViewModelFactory = viewModelFactory {
+    initializer { EnrollmentViewModel(DeviceEnrollment(checkNotNull(this[APPLICATION_KEY]))) }
 }

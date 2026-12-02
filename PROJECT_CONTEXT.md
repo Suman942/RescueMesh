@@ -38,13 +38,23 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 
 **Android participant UI and local test history are implemented in `android/app/`.** Compose and Material 3 screens cover category selection, an optional note, review, confirmation, and Room-backed history. Optional GPS adds coordinates, accuracy, and capture time to a confirmed test request. Room migration 1 → 2 preserves earlier entries. The app is labeled Demo mode. The mesh outbox and backend delivery remain pending.
 
+**Android M3 session controls are implemented.** The participant app can start and stop foreground Nearby discovery, list peers, and connect after both users confirm a matching code. The participant app and transport demo share a test service ID. Certificate-based peer authentication, encrypted SOS forwarding, and physical-device verification still remain.
+
 **Mesh SDK Day 4 is implemented.** The SDK encodes and validates versioned DATA frames and calculates the immutable envelope digest used by the Python backend. The codec is standalone. Peer authentication and forwarding are separate phases.
 
 ## Next implementation phase
 
-**Mesh SDK · Two-phone offline checkpoint and first multi-hop relay.** Verify discovery, connection, bidirectional payload exchange, and reconnection on two physical phones without internet. ADB detected one Moto G31 during the Day 4 work. Then use the versioned envelope in a controlled A–B–C relay. The backend still needs staging HTTPS and real identity-provider verification before the competition rehearsal.
+**Android checkpoint.** M1 and M2 are implemented for local test SOS creation, Room-backed history, and optional GPS. M3 foreground discovery and matching-code pairing are implemented locally. The app and transport demo built successfully, all 12 unit tests passed, and app lint passed. One Moto G31 was available, so two-phone offline verification remains open. The M3 changes were uncommitted at this checkpoint.
 
-The functional Android SOS workflow, three-phone relay, and delayed forwarding after a relay restart remain pending.
+**M3 direct drill.** The Mesh tab can send a fixed synthetic SOS fixture to a paired peer using a dedicated demo frame. The receiving app saves it in Room before acknowledging receipt and deduplicates retries by message ID. Pending sends are scoped to the foreground session. Two-phone verification of discovery, receipt, and persistence after restart remains open.
+
+**Resume with M3 authenticated relay.** Run the direct drill on two offline physical phones. Integrate certificate-based peer authentication and the SDK's encrypted SOS envelope, then prove delayed A–B–C delivery after B restarts.
+
+**M4 enrollment client.** The Mesh tab accepts a trusted staging HTTPS origin and one-time invitation. Android Keystore holds the P-256 signing key. The app signs the server challenge and saves the issued registration locally. Verification against a real staging server is pending. Gateway token exchange, authenticated uploads from the durable encrypted outbox, and signed receipt delivery remain open.
+
+**M5 drill delivery display.** History shows local saves. The Mesh tab displays outgoing receipt confirmation independently of incoming saves. A completed radio transfer leaves outgoing receipt unconfirmed until a matching durable ACK arrives. Server acceptance is unavailable for the drill. Durable outbox status and verified server acceptance still depend on M3 and M4.
+
+**Later Android phases.** M6 covers recovery and TalkBack. M7 displays operator acknowledgement. Finish with a three-phone end-to-end exercise using synthetic data. Staging HTTPS and real identity-provider verification are still pending.
 
 ## Project references
 

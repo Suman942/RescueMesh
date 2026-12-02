@@ -9,6 +9,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +32,18 @@ internal interface TestSosDao {
     fun observeHistory(): Flow<List<TestSosEntity>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertIfAbsent(entry: TestSosEntity)
+    suspend fun insertIfAbsent(entry: TestSosEntity): Long
+
+    @Query("SELECT * FROM test_sos WHERE id = :id")
+    suspend fun findById(id: String): TestSosEntity?
+
+    @Transaction
+    suspend fun persistDemo(entry: TestSosEntity): Boolean {
+        if (insertIfAbsent(entry) != -1L) return true
+        val existing = findById(entry.id) ?: return false
+        // A replay has a different local receipt timestamp and the same fixed content.
+        return existing == entry.copy(createdAtMillis = existing.createdAtMillis)
+    }
 }
 
 @Database(entities = [TestSosEntity::class], version = 2, exportSchema = true)

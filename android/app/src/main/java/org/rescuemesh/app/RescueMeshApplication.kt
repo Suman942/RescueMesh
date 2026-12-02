@@ -10,7 +10,7 @@ import org.rescuemesh.app.data.RoomSosRepository
 class RescueMeshApplication : Application() {
     val sosLocationSource: SosLocationSource by lazy { GpsLocationSource(this) }
 
-    val sosRepository: SosRepository by lazy {
+    internal val sosRepository: RoomSosRepository by lazy {
         val database = Room.databaseBuilder(this, RescueDatabase::class.java, "rescuemesh.db")
             .addMigrations(AddSosLocationMigration)
             .build()

@@ -3,6 +3,9 @@ package org.rescuemesh.sdk
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
+/** Shared only by the foreground prototypes used for direct radio testing. */
+const val TRANSPORT_DEMO_SERVICE_ID = "org.rescuemesh.transportdemo.v1"
+
 /** Direct peer links. Endpoint IDs are temporary identifiers for this session. */
 interface MeshTransport {
     val state: StateFlow<TransportState>

@@ -80,8 +80,9 @@ fun RescueScreen(
     onAttachLocation: () -> Unit,
     onRemoveLocation: () -> Unit,
     onOpenLocationPermissions: () -> Unit,
+    meshContent: @Composable () -> Unit = {},
 ) {
-    BackHandler(enabled = state.tab == RescueTab.HISTORY && !state.reviewOpen) { onTab(RescueTab.SOS) }
+    BackHandler(enabled = state.tab != RescueTab.SOS && !state.reviewOpen) { onTab(RescueTab.SOS) }
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -118,15 +119,23 @@ fun RescueScreen(
                         icon = { GlyphMark(Glyph.HISTORY, MaterialTheme.colorScheme.onSurface) },
                         label = { Text(stringResource(R.string.nav_history)) },
                     )
+                    NavigationBarItem(
+                        selected = state.tab == RescueTab.MESH,
+                        onClick = { onTab(RescueTab.MESH) },
+                        icon = { GlyphMark(Glyph.MESH, MaterialTheme.colorScheme.onSurface) },
+                        label = { Text(stringResource(R.string.nav_mesh)) },
+                    )
                 }
             }
         },
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-            if (state.tab == RescueTab.SOS) {
-                SosContent(state, onCategory, onNote, onAttachLocation, onRemoveLocation, onOpenLocationPermissions)
-            } else {
-                HistoryContent(state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) })
+            when (state.tab) {
+                RescueTab.SOS ->
+                    SosContent(state, onCategory, onNote, onAttachLocation, onRemoveLocation, onOpenLocationPermissions)
+                RescueTab.HISTORY ->
+                    HistoryContent(state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) })
+                RescueTab.MESH -> meshContent()
             }
         }
     }
@@ -283,7 +292,7 @@ private fun LocationDetails(fix: SosLocation) {
 }
 
 @Composable
-private fun BrandHeader() {
+internal fun BrandHeader() {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -453,7 +462,7 @@ private fun localTime(instant: java.time.Instant): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withZone(ZoneId.systemDefault()).format(instant)
 
-private enum class Glyph { SIGNAL, HISTORY, MEDICAL, EVACUATION, SUPPLIES, OTHER, LOCATION }
+private enum class Glyph { SIGNAL, HISTORY, MESH, MEDICAL, EVACUATION, SUPPLIES, OTHER, LOCATION }
 
 private fun SosCategory.glyph() = when (this) {
     SosCategory.MEDICAL -> Glyph.MEDICAL
@@ -481,6 +490,14 @@ private fun GlyphMark(glyph: Glyph, tint: Color) {
                 drawCircle(tint, size.width * .36f, style = stroke)
                 line(.5f, .31f, .5f, .51f)
                 line(.5f, .51f, .65f, .60f)
+            }
+            Glyph.MESH -> {
+                line(.25f, .70f, .50f, .32f)
+                line(.50f, .32f, .75f, .70f)
+                line(.25f, .70f, .75f, .70f)
+                listOf(point(.25f, .70f), point(.50f, .32f), point(.75f, .70f)).forEach {
+                    drawCircle(tint, size.width * .095f, it)
+                }
             }
             Glyph.MEDICAL -> {
                 line(.19f, .5f, .81f, .5f)

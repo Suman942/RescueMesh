@@ -8,6 +8,14 @@ Open the `android` folder in Android Studio, select the `app` run configuration,
 
 To try GPS, tap **Attach GPS location** and grant precise location while using the app. Use a synthetic fix on the emulator for demos. A phone uses its GPS provider and does not require internet. Review the coordinates, accuracy, and capture time, or remove the fix before saving. The app allows saving without a fix when permission is declined, location is off, or the search times out.
 
+The **Mesh** tab can start and stop foreground discovery, list nearby peers, and confirm a direct connection by matching the code on both phones. The session stops when the app goes into the background. The transport demo can exchange raw test bytes.
+
+To check direct SOS receipt, install the participant app on both phones. Disconnect both phones from the internet while leaving Bluetooth and Wi-Fi radios on. Start discovery, connect, and accept the matching code on both phones. Tap **Send drill fixture** on the sender. The receiver stores the fixed synthetic fixture in **History** before acknowledging it. Tap Send again while waiting to retry the same ID for that peer. After acknowledgement, the next send creates a new drill. Restart the receiving app and check that the fixture remains in History. Participant-entered SOS records, notes, and location stay local during this drill.
+
+For M4 enrollment, open **Mesh → Staging device enrollment** and enter the trusted staging HTTPS origin and a one-time invitation from its operator. The app generates a signing key in Android Keystore and saves the registration returned by the server. A lost registration response can leave the invitation consumed. Contact the staging operator to reconcile the enrollment before resetting the app. Gateway uploads and signed receipt delivery are still pending.
+
+The **Drill delivery** panel shows incoming local saves and outgoing peer confirmations separately. If a connection closes before confirmation, the outgoing receipt stays unconfirmed. Server acceptance is unavailable for this drill.
+
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 ```

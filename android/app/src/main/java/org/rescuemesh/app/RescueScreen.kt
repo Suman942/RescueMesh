@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -49,7 +50,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -73,6 +76,10 @@ fun RescueScreen(
     onReview: () -> Unit,
     onDismissReview: () -> Unit,
     onSave: () -> Unit,
+    onRetryHistory: () -> Unit,
+    onAttachLocation: () -> Unit,
+    onRemoveLocation: () -> Unit,
+    onOpenLocationPermissions: () -> Unit,
 ) {
     BackHandler(enabled = state.tab == RescueTab.HISTORY && !state.reviewOpen) { onTab(RescueTab.SOS) }
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -117,9 +124,9 @@ fun RescueScreen(
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
             if (state.tab == RescueTab.SOS) {
-                SosContent(state, onCategory, onNote)
+                SosContent(state, onCategory, onNote, onAttachLocation, onRemoveLocation, onOpenLocationPermissions)
             } else {
-                HistoryContent(state.history, onCreate = { onTab(RescueTab.SOS) })
+                HistoryContent(state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) })
             }
         }
     }
@@ -133,12 +140,29 @@ fun RescueScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(reviewCategory.label), style = MaterialTheme.typography.titleMedium)
                     if (state.note.isNotBlank()) Text(state.note.trim())
-                    Text(stringResource(R.string.location_not_attached))
+                    val fix = (state.location as? LocationAttachment.Attached)?.fix
+                    if (fix == null) Text(stringResource(R.string.location_not_attached))
+                    else LocationDetails(fix)
                     Text(stringResource(R.string.review_description))
+                    if (state.saveFailed) {
+                        Text(
+                            stringResource(R.string.save_failed),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                 }
             },
-            confirmButton = { Button(onClick = onSave) { Text(stringResource(R.string.save_sos)) } },
-            dismissButton = { TextButton(onClick = onDismissReview) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                Button(onClick = onSave, enabled = !state.saving) {
+                    Text(stringResource(if (state.saving) R.string.saving_sos else R.string.save_sos))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissReview, enabled = !state.saving) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 }
@@ -148,6 +172,9 @@ private fun SosContent(
     state: RescueUiState,
     onCategory: (SosCategory) -> Unit,
     onNote: (String) -> Unit,
+    onAttachLocation: () -> Unit,
+    onRemoveLocation: () -> Unit,
+    onOpenLocationPermissions: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
@@ -187,25 +214,72 @@ private fun SosContent(
             )
         }
         item {
-            Surface(
-                shape = TileShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlyphMark(Glyph.LOCATION, MaterialTheme.colorScheme.onSecondaryContainer)
-                    Column {
-                        Text(stringResource(R.string.location_title), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.location_preview), style = MaterialTheme.typography.bodySmall)
+            LocationCard(state.location, onAttachLocation, onRemoveLocation, onOpenLocationPermissions)
+        }
+    }
+}
+
+@Composable
+private fun LocationCard(
+    state: LocationAttachment, onAttach: () -> Unit, onRemove: () -> Unit, onOpenPermissions: () -> Unit,
+) {
+    Surface(
+        shape = TileShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlyphMark(Glyph.LOCATION, MaterialTheme.colorScheme.onSecondaryContainer)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.location_title), style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    when (state) {
+                        is LocationAttachment.Attached -> LocationDetails(state.fix)
+                        else -> Text(
+                            stringResource(when (state) {
+                                LocationAttachment.Finding -> R.string.location_finding
+                                LocationAttachment.PrecisePermissionRequired -> R.string.location_permission_needed
+                                LocationAttachment.GpsDisabled -> R.string.location_disabled
+                                LocationAttachment.FixUnavailable -> R.string.location_fix_unavailable
+                                else -> R.string.location_optional_help
+                            }),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                when (state) {
+                    is LocationAttachment.Attached ->
+                        TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_location)) }
+                    LocationAttachment.PrecisePermissionRequired -> {
+                        TextButton(onClick = onAttach) { Text(stringResource(R.string.attach_location)) }
+                        TextButton(onClick = onOpenPermissions) { Text(stringResource(R.string.location_app_settings)) }
+                    }
+                    else -> TextButton(onClick = onAttach, enabled = state != LocationAttachment.Finding) {
+                        Text(stringResource(R.string.attach_location))
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LocationDetails(fix: SosLocation) {
+    Text(
+        stringResource(R.string.location_coordinates, fix.latitude, fix.longitude),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Text(
+        stringResource(R.string.location_accuracy, fix.accuracyMeters),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Text(
+        stringResource(R.string.location_captured_at, localTime(fix.capturedAt)),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
@@ -305,7 +379,7 @@ private fun CategoryTile(category: SosCategory, selected: Boolean, onSelect: () 
 }
 
 @Composable
-private fun HistoryContent(history: List<TestSos>, onCreate: () -> Unit) {
+private fun HistoryContent(history: SosHistory, onRetry: () -> Unit, onCreate: () -> Unit) {
     LazyColumn(
         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
@@ -324,7 +398,19 @@ private fun HistoryContent(history: List<TestSos>, onCreate: () -> Unit) {
                 )
             }
         }
-        if (history.isEmpty()) {
+        if (history == SosHistory.Loading) {
+            item { CircularProgressIndicator(Modifier.size(28.dp)) }
+        } else if (history == SosHistory.Unavailable) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.history_unavailable),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.retry_history)) }
+                }
+            }
+        } else if (history is SosHistory.Ready && history.items.isEmpty()) {
             item {
                 Surface(
                     shape = PanelShape,
@@ -338,24 +424,23 @@ private fun HistoryContent(history: List<TestSos>, onCreate: () -> Unit) {
                     }
                 }
             }
-        } else {
-            items(history, key = { it.id }) { entry -> HistoryEntry(entry) }
+        } else if (history is SosHistory.Ready) {
+            items(history.items, key = { it.id }) { entry -> HistoryEntry(entry) }
         }
     }
 }
 
 @Composable
 private fun HistoryEntry(entry: TestSos) {
-    val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withZone(ZoneId.systemDefault()).format(entry.createdAt)
     Surface(shape = TileShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlyphMark(entry.category.glyph(), MaterialTheme.colorScheme.primary)
                 Text(stringResource(entry.category.label), style = MaterialTheme.typography.titleMedium)
             }
-            Text(time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(localTime(entry.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (entry.note.isNotEmpty()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
+            entry.location?.let { LocationDetails(it) }
             Text(
                 stringResource(R.string.saved_in_demo), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
@@ -363,6 +448,10 @@ private fun HistoryEntry(entry: TestSos) {
         }
     }
 }
+
+private fun localTime(instant: java.time.Instant): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .withZone(ZoneId.systemDefault()).format(instant)
 
 private enum class Glyph { SIGNAL, HISTORY, MEDICAL, EVACUATION, SUPPLIES, OTHER, LOCATION }
 
@@ -443,7 +532,7 @@ private fun RadarGraphic(modifier: Modifier) {
 @Composable
 private fun SosPreview() {
     RescueMeshTheme(dark = false) {
-        RescueScreen(RescueUiState(category = SosCategory.MEDICAL), {}, {}, {}, {}, {}, {})
+        RescueScreen(RescueUiState(category = SosCategory.MEDICAL), {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -451,6 +540,9 @@ private fun SosPreview() {
 @Composable
 private fun HistoryPreview() {
     RescueMeshTheme(dark = true) {
-        RescueScreen(RescueUiState(tab = RescueTab.HISTORY), {}, {}, {}, {}, {}, {})
+        RescueScreen(
+            RescueUiState(tab = RescueTab.HISTORY, history = SosHistory.Ready(emptyList())),
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        )
     }
 }

@@ -1,23 +1,43 @@
 package org.rescuemesh.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val viewModel: RescueViewModel = viewModel()
+            val viewModel: RescueViewModel = viewModel(factory = RescueViewModelFactory)
             val state by viewModel.state.collectAsStateWithLifecycle()
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP, onEvent = viewModel::stopLocationSearch)
+            val locationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions(),
+            ) {
+                if (hasPreciseLocation()) viewModel.captureLocation()
+                else viewModel.locationPermissionUnavailable()
+            }
             val dark = isSystemInDarkTheme()
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark
@@ -31,8 +51,31 @@ class MainActivity : ComponentActivity() {
                     onReview = viewModel::review,
                     onDismissReview = viewModel::dismissReview,
                     onSave = viewModel::saveTestRequest,
+                    onRetryHistory = viewModel::reloadHistory,
+                    onAttachLocation = {
+                        if (hasPreciseLocation()) viewModel.captureLocation()
+                        else locationPermission.launch(arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ))
+                    },
+                    onRemoveLocation = viewModel::removeLocation,
+                    onOpenLocationPermissions = {
+                        startActivity(Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null),
+                        ))
+                    },
                 )
             }
         }
+    }
+
+    private fun hasPreciseLocation(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+}
+
+private val RescueViewModelFactory = viewModelFactory {
+    initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
+        RescueViewModel(createSavedStateHandle(), app.sosRepository, app.sosLocationSource)
     }
 }

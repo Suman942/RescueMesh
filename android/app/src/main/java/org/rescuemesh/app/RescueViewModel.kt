@@ -3,10 +3,15 @@ package org.rescuemesh.app
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 
 enum class SosCategory(@StringRes val label: Int) {
     MEDICAL(R.string.category_medical), EVACUATION(R.string.category_evacuation),
@@ -20,6 +25,7 @@ data class TestSos(
     val category: SosCategory,
     val note: String,
     val createdAt: Instant,
+    val location: SosLocation? = null,
 )
 
 data class RescueUiState(
@@ -27,12 +33,25 @@ data class RescueUiState(
     val category: SosCategory? = null,
     val note: String = "",
     val reviewOpen: Boolean = false,
-    val history: List<TestSos> = emptyList(),
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
+    val location: LocationAttachment = LocationAttachment.Idle,
+    val history: SosHistory = SosHistory.Loading,
 )
+
+sealed interface SosHistory {
+    data object Loading : SosHistory
+    data object Unavailable : SosHistory
+    data class Ready(val items: List<TestSos>) : SosHistory
+}
 
 const val MAX_NOTE_LENGTH = 500
 
-class RescueViewModel(private val saved: SavedStateHandle) : ViewModel() {
+class RescueViewModel(
+    private val saved: SavedStateHandle,
+    private val repository: SosRepository,
+    private val locationSource: SosLocationSource = SosLocationSource { LocationAttachment.FixUnavailable },
+) : ViewModel() {
     private val mutableState = MutableStateFlow(
         RescueUiState(
             tab = RescueTab.entries.firstOrNull { it.name == saved.get<String>("tab") } ?: RescueTab.SOS,
@@ -42,27 +61,118 @@ class RescueViewModel(private val saved: SavedStateHandle) : ViewModel() {
         ),
     )
     val state = mutableState.asStateFlow()
+    private var historyJob: Job? = null
+    private var locationJob: Job? = null
 
-    fun selectTab(tab: RescueTab) = setState(state.value.copy(tab = tab, reviewOpen = false))
+    init {
+        reloadHistory()
+    }
 
-    fun selectCategory(category: SosCategory) = setState(state.value.copy(category = category))
+    fun reloadHistory() {
+        historyJob?.cancel()
+        mutableState.value = state.value.copy(history = SosHistory.Loading)
+        historyJob = viewModelScope.launch {
+            repository.observeHistory()
+                .catch { mutableState.value = state.value.copy(history = SosHistory.Unavailable) }
+                .collect { items -> mutableState.value = state.value.copy(history = SosHistory.Ready(items)) }
+        }
+    }
+
+    fun selectTab(tab: RescueTab) {
+        if (!state.value.saving) {
+            if (tab == RescueTab.HISTORY) stopLocationSearch()
+            setState(state.value.copy(tab = tab, reviewOpen = false, saveFailed = false))
+        }
+    }
+
+    fun selectCategory(category: SosCategory) {
+        if (!state.value.saving && state.value.category != category) {
+            clearPendingRequest()
+            setState(state.value.copy(category = category))
+        }
+    }
 
     fun editNote(note: String) {
-        if (note.length <= MAX_NOTE_LENGTH) setState(state.value.copy(note = note))
+        if (!state.value.saving && note.length <= MAX_NOTE_LENGTH && state.value.note != note) {
+            clearPendingRequest()
+            setState(state.value.copy(note = note))
+        }
     }
 
     fun review() {
-        if (state.value.category != null) setState(state.value.copy(reviewOpen = true))
+        if (state.value.category != null && !state.value.saving) {
+            stopLocationSearch()
+            setState(state.value.copy(reviewOpen = true))
+        }
     }
 
-    fun dismissReview() = setState(state.value.copy(reviewOpen = false))
+    fun captureLocation() {
+        val current = state.value
+        if (current.tab != RescueTab.SOS || current.saving || current.reviewOpen ||
+            current.location == LocationAttachment.Finding
+        ) return
+        setState(current.copy(location = LocationAttachment.Finding))
+        locationJob = viewModelScope.launch {
+            val result = locationSource.capture()
+            if (result is LocationAttachment.Attached) clearPendingRequest()
+            setState(state.value.copy(location = result))
+        }
+    }
+
+    fun locationPermissionUnavailable() {
+        if (state.value.tab == RescueTab.SOS && !state.value.reviewOpen && !state.value.saving) {
+            setState(state.value.copy(location = LocationAttachment.PrecisePermissionRequired))
+        }
+    }
+
+    fun removeLocation() {
+        if (!state.value.saving && state.value.location is LocationAttachment.Attached) {
+            clearPendingRequest()
+            setState(state.value.copy(location = LocationAttachment.Idle))
+        }
+    }
+
+    fun stopLocationSearch() {
+        if (state.value.location == LocationAttachment.Finding) {
+            locationJob?.cancel()
+            setState(state.value.copy(location = LocationAttachment.Idle))
+        }
+    }
+
+    fun dismissReview() {
+        if (!state.value.saving) setState(state.value.copy(reviewOpen = false, saveFailed = false))
+    }
 
     fun saveTestRequest() {
         val current = state.value
         val category = current.category ?: return
-        if (!current.reviewOpen) return
-        val entry = TestSos(UUID.randomUUID(), category, current.note.trim(), Instant.now())
-        setState(RescueUiState(tab = RescueTab.HISTORY, history = listOf(entry) + current.history))
+        if (!current.reviewOpen || current.saving) return
+        val requestId = saved.get<String>("requestId")?.let(UUID::fromString) ?: UUID.randomUUID()
+        val createdAt = saved.get<Long>("requestTime") ?: Instant.now().toEpochMilli()
+        saved["requestId"] = requestId.toString()
+        saved["requestTime"] = createdAt
+        val entry = TestSos(
+            requestId, category, current.note.trim(), Instant.ofEpochMilli(createdAt),
+            (current.location as? LocationAttachment.Attached)?.fix,
+        )
+        setState(current.copy(saving = true, saveFailed = false))
+        viewModelScope.launch {
+            try {
+                repository.save(entry)
+                setState(RescueUiState(tab = RescueTab.HISTORY, history = state.value.history))
+                clearPendingRequest()
+                if (state.value.history == SosHistory.Unavailable) reloadHistory()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                setState(state.value.copy(saving = false, saveFailed = true))
+            }
+        }
+    }
+
+    private fun clearPendingRequest() {
+        saved.remove<String>("requestId")
+        saved.remove<Long>("requestTime")
     }
 
     private fun setState(state: RescueUiState) {

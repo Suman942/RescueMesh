@@ -36,13 +36,13 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 
 **Android direct transport is implemented in `android/`.** The `:mesh-sdk` library exposes Nearby Connections `P2P_CLUSTER` session state, peer discovery, matching-code confirmation, and byte transfer. The `:transport-demo` app provides controls to validate those functions independently of the backend. ADB did not detect physical phones, so the offline radio checkpoint remains open.
 
-**Android participant UI prototype is implemented in `android/app/`.** Compose and Material 3 screens cover category selection, an optional note, review and confirmation, and session-only history. The prototype is labeled Demo mode. GPS, durable storage, mesh and backend delivery remain pending.
+**Android participant UI and local test history are implemented in `android/app/`.** Compose and Material 3 screens cover category selection, an optional note, review, confirmation, and Room-backed history. Optional GPS adds coordinates, accuracy, and capture time to a confirmed test request. Room migration 1 → 2 preserves earlier entries. The app is labeled Demo mode. The mesh outbox and backend delivery remain pending.
 
 **Mesh SDK Day 4 is implemented.** The SDK encodes and validates versioned DATA frames and calculates the immutable envelope digest used by the Python backend. The codec is standalone. Peer authentication and forwarding are separate phases.
 
 ## Next implementation phase
 
-**Mesh SDK · Two-phone offline checkpoint.** Install the demo on two physical phones and verify discovery, connection, bidirectional payload exchange, and reconnection without internet. After the checkpoint, implement the versioned envelope and three-phone forwarding. The backend still needs staging HTTPS and real identity-provider verification before the competition rehearsal.
+**Mesh SDK · Two-phone offline checkpoint and first multi-hop relay.** Verify discovery, connection, bidirectional payload exchange, and reconnection on two physical phones without internet. ADB detected one Moto G31 during the Day 4 work. Then use the versioned envelope in a controlled A–B–C relay. The backend still needs staging HTTPS and real identity-provider verification before the competition rehearsal.
 
 The functional Android SOS workflow, three-phone relay, and delayed forwarding after a relay restart remain pending.
 

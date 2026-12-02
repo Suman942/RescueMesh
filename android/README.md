@@ -4,7 +4,9 @@ The Android project contains `:app`, the participant UI prototype, `:mesh-sdk`, 
 
 ## Preview the participant app
 
-Open the `android` folder in Android Studio, select the `app` run configuration, and run it on an emulator or phone. The SOS form includes category selection, an optional note, and a review dialog. Saving adds a test entry to session history. Use synthetic data. The prototype does not acquire GPS or transfer SOS messages.
+Open the `android` folder in Android Studio, select the `app` run configuration, and run it on an emulator or phone. The SOS form includes category selection, an optional note, optional GPS, and a review dialog. Saving stores a test entry in the phone's Room database. Close and reopen the app, then open History to check persistence. The demo does not transfer SOS messages.
+
+To try GPS, tap **Attach GPS location** and grant precise location while using the app. Use a synthetic fix on the emulator for demos. A phone uses its GPS provider and does not require internet. Review the coordinates, accuracy, and capture time, or remove the fix before saving. The app allows saving without a fix when permission is declined, location is off, or the search times out.
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:lintDebug :app:testDebugUnitTest

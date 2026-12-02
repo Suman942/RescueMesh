@@ -2,7 +2,8 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from rescuemesh.database import database_url
-from rescuemesh.sos_models import metadata
+from rescuemesh import operator_models, sos_models  # Register tables for Alembic.
+from rescuemesh.models import metadata
 
 
 def run_migrations() -> None:

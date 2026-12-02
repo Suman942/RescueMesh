@@ -1,0 +1,339 @@
+import base64
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+import json
+import os
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+from alembic import command
+from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
+import httpx
+import jwt
+import pytest
+from sqlalchemy import insert, select, update
+
+from rescuemesh.database import create_database_engine, database_url
+from rescuemesh.device_auth import DeviceAuthError
+from rescuemesh.device_credentials import base64url, digest
+from rescuemesh.main import app
+from rescuemesh.models import devices
+from rescuemesh.operator_auth import LOGIN_COOKIE, SESSION_COOKIE, OperatorSession
+from rescuemesh.operator_models import login_states, operator_sessions, operators, users
+from rescuemesh.sos_models import incidents, relay_records, status_history
+
+
+@pytest.fixture
+def operator_api(monkeypatch):
+    test_url = os.environ.get("RESCUEMESH_TEST_DATABASE_URL")
+    if not test_url:
+        pytest.skip("Set RESCUEMESH_TEST_DATABASE_URL to a disposable PostgreSQL database.")
+    monkeypatch.setenv("RESCUEMESH_DATABASE_URL", test_url)
+    settings = {
+        "ISSUER": "https://idp.example.test",
+        "AUTHORIZATION_URL": "https://idp.example.test/authorize",
+        "TOKEN_URL": "https://idp.example.test/token",
+        "JWKS_URL": "https://idp.example.test/jwks",
+        "CLIENT_ID": "rescuemesh",
+        "CLIENT_SECRET": "fixture+secret:",
+        "CALLBACK_URL": "https://app.example.test/auth/callback",
+    }
+    for key, value in settings.items():
+        monkeypatch.setenv(f"RESCUEMESH_OIDC_{key}", value)
+    config = Config("alembic.ini")
+    command.upgrade(config, "head")
+    command.check(config)
+    engine = create_database_engine(database_url())
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    provider_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+    provider_jwk.update(kid="fixture-key", use="sig", alg="RS256")
+    codes = {}
+
+    def provider(request):
+        if request.url.path == "/jwks":
+            return httpx.Response(200, json={"keys": [provider_jwk]})
+        assert str(request.url) == settings["TOKEN_URL"]
+        assert request.method == "POST"
+        credentials = base64.b64encode(b"rescuemesh:fixture%2Bsecret%3A").decode()
+        assert request.headers["Authorization"] == f"Basic {credentials}"
+        form = parse_qs(request.content.decode())
+        claims, challenge = codes.pop(form["code"][0])
+        assert form["grant_type"] == ["authorization_code"]
+        assert form["redirect_uri"] == [settings["CALLBACK_URL"]]
+        actual_challenge = base64url(sha256(form["code_verifier"][0].encode()).digest())
+        assert actual_challenge == challenge
+        token = jwt.encode(claims, private_key, algorithm="RS256", headers={"kid": "fixture-key"})
+        return httpx.Response(200, json={"id_token": token})
+
+    try:
+        with (
+            TestClient(app, base_url="https://app.example.test", follow_redirects=False) as client,
+            httpx.Client(transport=httpx.MockTransport(provider)) as http,
+        ):
+            app.state.oidc_http = http
+            yield client, engine, settings, codes
+    finally:
+        engine.dispose()
+
+
+def provision(db, issuer, role="operator"):
+    user_id, realm, subject = uuid4(), uuid4(), str(uuid4())
+    with db.begin() as conn:
+        conn.execute(insert(users).values(id=user_id, issuer=issuer, subject=subject))
+        conn.execute(insert(operators).values(user_id=user_id, realm_id=realm, role=role))
+    return user_id, realm, subject
+
+
+def login_request(client, settings, codes, subject, **overrides):
+    login = client.get("/auth/login")
+    assert login.status_code == 302
+    assert "Secure" in login.headers["Set-Cookie"]
+    query = parse_qs(urlsplit(login.headers["Location"]).query)
+    assert query["scope"] == ["openid"]
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["redirect_uri"] == [settings["CALLBACK_URL"]]
+    code = uuid4().hex
+    now = datetime.now(UTC)
+    claims = {
+        "iss": settings["ISSUER"], "sub": subject, "aud": settings["CLIENT_ID"],
+        "iat": now, "exp": now + timedelta(minutes=2), "nonce": query["nonce"][0],
+        **overrides,
+    }
+    codes[code] = claims, query["code_challenge"][0]
+    return {"code": code, "state": query["state"][0]}
+
+
+def test_operator_login_session_and_realm(operator_api):
+    client, db, settings, codes = operator_api
+    user_id, realm, subject = provision(db, settings["ISSUER"])
+    assert client.get("/v1/operators/me").status_code == 401
+
+    params = login_request(client, settings, codes, subject)
+    browser = client.cookies.get(LOGIN_COOKIE)
+    callback = client.get("/auth/callback", params=params)
+    assert callback.status_code == 302
+    assert callback.headers["Location"] == "/"
+    session_cookie = callback.headers.get_list("set-cookie")[0]
+    assert all(flag in session_cookie for flag in ("Secure", "HttpOnly", "SameSite=lax"))
+    with db.connect() as conn:
+        assert conn.execute(select(login_states.c.state_hash).where(
+            login_states.c.state_hash == digest(params["state"])
+        )).scalar_one_or_none() is None
+    client.cookies.set(LOGIN_COOKIE, browser, domain="app.example.test", path="/")
+    assert client.get("/auth/callback", params=params).status_code == 400
+
+    response = client.get("/v1/operators/me")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    profile = response.json()
+    assert profile["userId"] == str(user_id)
+    assert profile["realmId"] == str(realm)
+    assert profile["role"] == "operator"
+    csrf = profile["csrfToken"]
+    with db.connect() as conn:
+        state = conn.execute(select(operator_sessions).where(
+            operator_sessions.c.token_hash == digest(client.cookies.get(SESSION_COOKIE))
+        )).mappings().one()
+    assert state["csrf_token_hash"] == digest(csrf)
+    session = OperatorSession(user_id, realm, "operator", csrf, state["csrf_token_hash"])
+    session.require_realm(realm)
+    session.require_write(csrf)
+    with pytest.raises(DeviceAuthError, match="Operator access") as error:
+        session.require_realm(uuid4())
+    assert error.value.status == 403
+    with pytest.raises(DeviceAuthError):
+        session.require_write("wrong")
+    with pytest.raises(DeviceAuthError):
+        OperatorSession(user_id, realm, "viewer", csrf, state["csrf_token_hash"]).require_write(csrf)
+
+    with db.begin() as conn:
+        conn.execute(update(operators).where(operators.c.user_id == user_id).values(role="viewer"))
+    assert client.get("/v1/operators/me").json()["role"] == "viewer"
+    with db.begin() as conn:
+        conn.execute(update(users).where(users.c.id == user_id).values(disabled_at=datetime.now(UTC)))
+    assert client.get("/v1/operators/me").status_code == 401
+
+
+def test_operator_rejects_wrong_browser_and_unprovisioned_identity(operator_api):
+    client, db, settings, codes = operator_api
+    _, _, subject = provision(db, settings["ISSUER"])
+    params = login_request(client, settings, codes, subject)
+    browser = client.cookies.get(LOGIN_COOKIE)
+    client.cookies.clear()
+    assert client.get("/auth/callback", params=params).status_code == 400
+    assert params["code"] in codes
+    client.cookies.set(LOGIN_COOKIE, browser, domain="app.example.test", path="/")
+    assert client.get("/auth/callback", params=params).status_code == 302
+
+    params = login_request(client, settings, codes, str(uuid4()))
+    assert client.get("/auth/callback", params=params).status_code == 403
+
+
+@pytest.mark.parametrize("overrides", [
+    {"nonce": "wrong"},
+    {"aud": "other-client"},
+    {"iss": "https://other.example.test"},
+])
+def test_operator_rejects_invalid_id_token(operator_api, overrides):
+    client, db, settings, codes = operator_api
+    _, _, subject = provision(db, settings["ISSUER"])
+    params = login_request(client, settings, codes, subject, **overrides)
+    assert client.get("/auth/callback", params=params).status_code == 400
+    assert client.get("/v1/operators/me").status_code == 401
+
+
+def test_operator_rejects_expired_login_and_session(operator_api):
+    client, db, settings, codes = operator_api
+    user_id, _, subject = provision(db, settings["ISSUER"])
+    params = login_request(client, settings, codes, subject)
+    expired = datetime.now(UTC) - timedelta(minutes=1)
+    with db.begin() as conn:
+        conn.execute(update(login_states).where(
+            login_states.c.state_hash == digest(params["state"])
+        ).values(expires_at=expired))
+    assert client.get("/auth/callback", params=params).status_code == 400
+    assert params["code"] in codes
+
+    params = login_request(client, settings, codes, subject)
+    assert client.get("/auth/callback", params=params).status_code == 302
+    with db.begin() as conn:
+        conn.execute(update(operator_sessions).where(
+            operator_sessions.c.user_id == user_id
+        ).values(expires_at=expired))
+    assert client.get("/v1/operators/me").status_code == 401
+
+
+def seed_incidents(db, realm, timestamp, *, records):
+    created = []
+    with db.begin() as conn:
+        device_id = uuid4()
+        conn.execute(insert(devices).values(
+            id=device_id, realm_id=realm, key_id=uuid4().hex, public_key="fixture",
+            cert_expires_at=timestamp + timedelta(days=1),
+        ))
+        for category, priority, status, location in records:
+            incident_id = uuid4()
+            fields = {}
+            if location:
+                latitude, longitude = location
+                fields = {
+                    "latitude": latitude, "longitude": longitude,
+                    "accuracy_m": 10, "captured_at": timestamp,
+                }
+            conn.execute(insert(incidents).values(
+                id=incident_id, message_id=uuid4(), digest="1" * 64, realm_id=realm,
+                origin_device_id=device_id, category=category, priority=priority, status=status,
+                note="Synthetic medical note", version=1, origin_created_at=timestamp,
+                received_at=timestamp, signed_receipt={}, **fields,
+            ))
+            conn.execute(insert(status_history).values(
+                id=uuid4(), incident_id=incident_id, to_status=status, version=1, changed_at=timestamp,
+            ))
+            conn.execute(insert(relay_records).values(
+                incident_id=incident_id, gateway_device_id=device_id, reported_hops=2,
+                first_seen_at=timestamp, last_seen_at=timestamp,
+            ))
+            created.append(str(incident_id))
+    return created
+
+
+def test_incident_reads_filter_and_revalidate_in_current_realm(operator_api):
+    client, db, settings, codes = operator_api
+    _, realm, subject = provision(db, settings["ISSUER"], role="viewer")
+    _, other_realm, _ = provision(db, settings["ISSUER"])
+    now = datetime.now(UTC)
+    medical, supplies, missing_location = seed_incidents(db, realm, now, records=[
+        ("medical", "urgent", "received", (28.6, 77.2)),
+        ("supplies", "normal", "in_progress", (26, 88)),
+        ("medical", "urgent", "acknowledged", None),
+    ])
+    foreign, = seed_incidents(db, other_realm, now, records=[
+        ("medical", "urgent", "received", (28.6, 77.2)),
+    ])
+    assert client.get("/v1/incidents").status_code == 401
+    params = login_request(client, settings, codes, subject)
+    assert client.get("/auth/callback", params=params).status_code == 302
+
+    filters = {"category": "medical", "priority": "urgent", "bbox": "77,28,78,29"}
+    scoped = client.get("/v1/incidents", params=filters)
+    assert scoped.status_code == 200
+    item, = scoped.json()["items"]
+    assert item["id"] == medical
+    assert item["location"]["longitude"] == 77.2
+    assert item["reportedHops"] == 2
+    assert "note" not in item
+    assert "nextCursor" not in scoped.json()
+    assert client.get("/v1/incidents", params={
+        "since": (now + timedelta(seconds=1)).isoformat(),
+    }).json()["items"] == []
+    assert client.get("/v1/incidents", params={"bbox": "170,5,-170,10"}).status_code == 400
+    assert client.get("/v1/incidents/summary", params={"bbox": "NaN,-5,170,10"}).status_code == 400
+    assert client.get("/v1/incidents", params={"limit": 101}).status_code == 422
+
+    detail = client.get(f"/v1/incidents/{medical}")
+    assert detail.status_code == 200
+    assert detail.json()["incident"]["note"] == "Synthetic medical note"
+    assert detail.json()["history"][0]["to"] == "received"
+    assert "from" not in detail.json()["history"][0]
+    assert client.get(f"/v1/incidents/{foreign}").status_code == 404
+    assert "location" not in client.get(f"/v1/incidents/{missing_location}").json()["incident"]
+
+    summary = client.get("/v1/incidents/summary")
+    assert summary.json() == {"received": 1, "acknowledged": 1, "inProgress": 1, "resolved": 0, "dismissed": 0}
+    filtered = client.get("/v1/incidents/summary", params={
+        **filters, "status": "received",
+    })
+    assert filtered.json()["received"] == 1
+    assert filtered.json()["acknowledged"] == 0
+    for path, query, etag in (
+        ("/v1/incidents", filters, scoped.headers["ETag"]),
+        ("/v1/incidents/summary", None, summary.headers["ETag"]),
+    ):
+        unchanged = client.get(path, params=query, headers={"If-None-Match": f'"other", W/{etag}'})
+        assert unchanged.status_code == 304
+        assert unchanged.content == b""
+        assert unchanged.headers["ETag"] == etag
+        assert unchanged.headers["Cache-Control"] == "private, no-cache"
+        assert unchanged.headers["Vary"] == "Cookie"
+    seed_incidents(db, realm, now, records=[("medical", "urgent", "received", (28.6, 77.2))])
+    changed = client.get("/v1/incidents", params=filters, headers={"If-None-Match": scoped.headers["ETag"]})
+    assert changed.status_code == 200
+    assert len(changed.json()["items"]) == 2
+    assert changed.headers["ETag"] != scoped.headers["ETag"]
+
+
+def test_incident_cursor_is_stable_and_bound_to_filters_and_realm(operator_api):
+    client, db, settings, codes = operator_api
+    _, realm, subject = provision(db, settings["ISSUER"])
+    _, other_realm, other_subject = provision(db, settings["ISSUER"])
+    now = datetime.now(UTC)
+    expected = seed_incidents(db, realm, now, records=[
+        ("medical", "urgent", "received", None),
+        ("medical", "urgent", "received", None),
+        ("medical", "urgent", "received", None),
+    ])
+    seed_incidents(db, other_realm, now, records=[("medical", "urgent", "received", None)])
+    assert client.get("/auth/callback", params=login_request(client, settings, codes, subject)).status_code == 302
+
+    filters = {"category": "medical", "limit": 1}
+    first = client.get("/v1/incidents", params=filters)
+    assert first.status_code == 200
+    first_cursor = first.json()["nextCursor"]
+    assert client.get("/v1/incidents", params=filters).json()["nextCursor"] == first_cursor
+    seen = [first.json()["items"][0]["id"]]
+    result = first.json()
+    while "nextCursor" in result:
+        page = client.get("/v1/incidents", params={**filters, "cursor": result["nextCursor"]})
+        assert page.status_code == 200
+        result = page.json()
+        seen.append(result["items"][0]["id"])
+        assert len(seen) <= len(expected)
+    assert seen == sorted(expected, reverse=True)
+    assert client.get("/v1/incidents", params={"cursor": first_cursor}).status_code == 400
+    assert client.get("/v1/incidents", params={**filters, "cursor": first_cursor + "A"}).status_code == 400
+
+    other = login_request(client, settings, codes, other_subject)
+    assert client.get("/auth/callback", params=other).status_code == 302
+    assert client.get("/v1/incidents", params={**filters, "cursor": first_cursor}).status_code == 400

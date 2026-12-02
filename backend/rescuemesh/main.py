@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+import httpx
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,6 +14,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from rescuemesh.database import create_database_engine, database_url
 from rescuemesh.device_auth import DeviceAuthError, router as device_auth_router
 from rescuemesh.device_credentials import DeviceCredentials
+from rescuemesh.incident_queries import router as incident_router
+from rescuemesh.operator_auth import OidcSettings, router as operator_router
 from rescuemesh.sos import load_ingestion_keys, router as sos_router
 
 
@@ -30,10 +33,13 @@ class ApiError(BaseModel):
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.device_credentials = DeviceCredentials.from_environment()
     app.state.ingestion_keys = load_ingestion_keys(app.state.device_credentials)
+    app.state.operator_oidc = OidcSettings.from_environment()
     engine = create_database_engine(database_url())
     app.state.database = engine
     try:
-        yield
+        with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as http:
+            app.state.oidc_http = http
+            yield
     finally:
         engine.dispose()
 
@@ -41,11 +47,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="RescueMesh exercise API", version="0.1.0", lifespan=lifespan)
 app.include_router(device_auth_router)
 app.include_router(sos_router)
+app.include_router(operator_router)
+app.include_router(incident_router)
 
 
 def error_response(status: int, code: str, message: str) -> JSONResponse:
     error = ApiError(code=code, message=message, requestId=uuid4())
-    return JSONResponse(status_code=status, content=error.model_dump(mode="json"))
+    return JSONResponse(
+        status_code=status, content=error.model_dump(mode="json"),
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
 
 
 @app.exception_handler(DeviceAuthError)

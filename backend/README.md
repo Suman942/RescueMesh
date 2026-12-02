@@ -16,7 +16,7 @@ For development with an existing PostgreSQL instance, set `RESCUEMESH_DATABASE_U
 ```powershell
 python -m pip install -e '.[test]'
 python -m alembic upgrade head
-python -m uvicorn rescuemesh.main:app
+python -m uvicorn rescuemesh.main:app --no-access-log
 ```
 
 Run `python -m pytest` from this directory to verify that a database outage affects readiness while liveness remains available.
@@ -39,3 +39,22 @@ See the [device proof format](../docs/12-api-design.md#device-proof-format) for 
 Set `RESCUEMESH_RECEIPT_SIGNING_KEY_FILE` to a third P-256 private PEM key, distinct from the device signing and SOS encryption keys. Provision its public key to the device clients for receipt verification. Apply migration `0003` using `python -m alembic upgrade head`.
 
 `POST /v1/sos` accepts one signed envelope. `POST /v1/sync` accepts up to 25 envelopes and reports each outcome in input order. Both require a device access token. Gateways can retry an accepted envelope within the receipt recovery window and receive the original signed receipt.
+
+## Operator access
+
+Apply migration `0004` with `python -m alembic upgrade head`. Register a confidential OIDC client for Authorization Code with PKCE S256, RS256 ID tokens, and `client_secret_basic` token endpoint authentication. Set these environment variables on the API process.
+
+- `RESCUEMESH_OIDC_ISSUER` is the exact issuer value in the ID token.
+- `RESCUEMESH_OIDC_AUTHORIZATION_URL`, `RESCUEMESH_OIDC_TOKEN_URL`, and `RESCUEMESH_OIDC_JWKS_URL` are the HTTPS endpoints from the provider configuration.
+- `RESCUEMESH_OIDC_CLIENT_ID` and `RESCUEMESH_OIDC_CLIENT_SECRET` identify the confidential client. Keep the secret outside the repository.
+- `RESCUEMESH_OIDC_CALLBACK_URL` is the registered HTTPS URL ending in `/auth/callback` on the application origin.
+
+Provision an identity before allowing it to sign in. Use the provider's stable `sub` claim for this client and the assigned exercise realm.
+
+```powershell
+python -m rescuemesh.provision_operator <oidc-subject> <realm-uuid> operator
+```
+
+Start browser sign-in at `/auth/login`. After the callback, check `GET /v1/operators/me` on the same HTTPS origin. Session cookies require HTTPS. The callback redirects to the application root used by the future web client. Keep callback query strings out of proxy access logs. With OIDC unconfigured, the sign-in endpoints return 503 and device operations remain available.
+
+Signed-in operators can read incidents in their assigned realm through `GET /v1/incidents`, `GET /v1/incidents/summary`, and `GET /v1/incidents/{incidentId}`. The list defaults to 25 items. Reuse the same filters when requesting a subsequent page with `nextCursor`. For polling, send the previous ETag as `If-None-Match` on the list or summary request.

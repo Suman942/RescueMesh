@@ -14,7 +14,7 @@ RescueMesh is an offline-first emergency communication prototype for the Build w
 
 ## Progress
 
-The design package is in `docs/`, with 17 diagrams available as editable DOT, SVG, and PNG. The initial OpenAPI specification passed validation for 15 paths. The backend implements health checks, device authentication, and SOS ingestion.
+The design package is in `docs/`, with 17 diagrams available as editable DOT, SVG, and PNG. The initial OpenAPI specification passed validation for 15 paths. The backend implements health checks, device authentication, SOS ingestion, operator sign-in, and realm-scoped incident reads.
 
 **Backend phase B1 is complete.** The `backend/` directory contains FastAPI, SQLAlchemy, Psycopg, Alembic, a Docker Compose development stack, and a pytest health check. Migration `0001` creates the device identity table. Compose is configured to apply the migration before starting the API.
 
@@ -28,9 +28,13 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 
 **Backend phase B3 is implemented locally.** Migration `0003` adds incidents, initial status history, gateway relay records, and ingestion audit metadata. The gateway submits through `POST /v1/sos` or `POST /v1/sync`. The backend checks gateway authorization and the origin signature, decrypts the SOS payload, and stores the original signed receipt. The PostgreSQL tests cover competing gateways, identical receipts, signature tampering, invalid payloads, and mixed batch results. Android-to-staging gateway upload remains pending.
 
+**Backend phase B4 is implemented locally.** Migration `0004` adds operator identities, roles and exercise realms, single-use OIDC login state, and server-side sessions. The API supports OIDC Authorization Code with PKCE S256 and exposes the current role, realm, and CSRF token through `/v1/operators/me`. Tests use local PostgreSQL and a simulated identity provider. Staging verification with a real provider remains pending.
+
+**Backend phase B5 is implemented locally.** Incident list, summary, and detail reads use the signed-in operator's realm. The API supports category, priority, status, received-time, and map-bounds filters, signed cursor pagination, and private conditional responses for list and summary polling. Cross-realm incident IDs return 404. No new database migration is required.
+
 ## Next implementation phase
 
-**B4 · Secure operator access.** Wire OIDC, sessions, roles, and realm scope for the operator API. Verify that an authorized operator session works and cross-realm access is rejected.
+**B6 · Incident status updates.** Enforce the operator role, realm, CSRF token, allowed transitions, and expected version. Record status history and audit metadata atomically. The Android sender's origin-status endpoint is also needed before the acknowledgement demo.
 
 Android and mesh SDK implementation are still pending. The first device checkpoints are bidirectional offline communication on two phones, a three-phone relay with no direct sender-to-receiver link, and delayed forwarding after a relay restart.
 

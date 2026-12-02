@@ -4,19 +4,23 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from rescuemesh.database import create_database_engine, database_url
+from rescuemesh.device_auth import DeviceAuthError, router as device_auth_router
+from rescuemesh.device_credentials import DeviceCredentials
+from rescuemesh.sos import load_ingestion_keys, router as sos_router
 
 
 class Health(BaseModel):
     status: Literal["live", "ready"]
 
 
-class HealthError(BaseModel):
+class ApiError(BaseModel):
     code: str
     message: str
     requestId: UUID
@@ -24,6 +28,8 @@ class HealthError(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.device_credentials = DeviceCredentials.from_environment()
+    app.state.ingestion_keys = load_ingestion_keys(app.state.device_credentials)
     engine = create_database_engine(database_url())
     app.state.database = engine
     try:
@@ -33,6 +39,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="RescueMesh exercise API", version="0.1.0", lifespan=lifespan)
+app.include_router(device_auth_router)
+app.include_router(sos_router)
+
+
+def error_response(status: int, code: str, message: str) -> JSONResponse:
+    error = ApiError(code=code, message=message, requestId=uuid4())
+    return JSONResponse(status_code=status, content=error.model_dump(mode="json"))
+
+
+@app.exception_handler(DeviceAuthError)
+async def handle_device_auth_error(_: Request, error: DeviceAuthError) -> JSONResponse:
+    return error_response(error.status, error.code, error.message)
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(_: Request, __: RequestValidationError) -> JSONResponse:
+    return error_response(422, "invalid_request", "Request did not match the expected schema.")
+
+
+@app.exception_handler(SQLAlchemyError)
+async def handle_database_error(_: Request, __: SQLAlchemyError) -> JSONResponse:
+    return error_response(503, "database_unavailable", "Database temporarily unavailable")
 
 
 @app.get("/health/live", response_model=Health, operation_id="checkLiveness")
@@ -44,18 +72,13 @@ def check_liveness() -> Health:
     "/health/ready",
     response_model=Health,
     operation_id="checkReadiness",
-    responses={503: {"model": HealthError, "description": "Database unavailable"}},
+    responses={503: {"model": ApiError, "description": "Database unavailable"}},
 )
 def check_readiness(request: Request) -> Health | JSONResponse:
     try:
         with request.app.state.database.connect() as connection:
             connection.execute(text("SELECT 1"))
     except SQLAlchemyError:
-        error = HealthError(
-            code="database_unavailable",
-            message="Database temporarily unavailable",
-            requestId=uuid4(),
-        )
-        return JSONResponse(status_code=503, content=error.model_dump(mode="json"))
+        return error_response(503, "database_unavailable", "Database temporarily unavailable")
 
     return Health(status="ready")

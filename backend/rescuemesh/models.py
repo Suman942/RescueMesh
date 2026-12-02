@@ -1,4 +1,7 @@
-from sqlalchemy import Column, DateTime, MetaData, String, Table, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import (
+    CheckConstraint, Column, DateTime, ForeignKey, MetaData, String, Table, Text,
+    UniqueConstraint, Uuid, func,
+)
 
 
 metadata = MetaData()
@@ -14,4 +17,31 @@ devices = Table(
     Column("cert_expires_at", DateTime(timezone=True), nullable=False),
     Column("revoked_at", DateTime(timezone=True)),
     UniqueConstraint("realm_id", "key_id", name="uq_devices_realm_key"),
+)
+
+enrollment_invites = Table(
+    "enrollment_invites",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("token_hash", String(64), nullable=False, unique=True),
+    Column("realm_id", Uuid, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("used_at", DateTime(timezone=True)),
+    Column("device_id", Uuid, ForeignKey("devices.id")),
+)
+
+device_auth_challenges = Table(
+    "device_auth_challenges",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("nonce_hash", String(64), nullable=False, unique=True),
+    Column("purpose", String(8), nullable=False),
+    Column("realm_id", Uuid, nullable=False),
+    Column("requested_device_id", Uuid, nullable=False),
+    Column("key_thumbprint", String(43), nullable=False),
+    Column("public_key", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False, index=True),
+    Column("consumed_at", DateTime(timezone=True)),
+    Column("invite_id", Uuid, ForeignKey("enrollment_invites.id")),
+    CheckConstraint("purpose IN ('enroll', 'token')", name="ck_device_challenge_purpose"),
 )

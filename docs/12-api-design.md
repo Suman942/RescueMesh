@@ -11,3 +11,21 @@
 - **Health.** GET /health/live checks process liveness. GET /health/ready reports 503 on missing DB access or required keys and exposes no internal details.
 
 The decrypted SOS payload uses the SosPayload schema. The app encrypts it before handing opaque bytes to the SDK. A structured origin signature binds the same ciphertext and header validated by the backend. Device clock skew, timestamp order, expiry, hop count relative to maxHops, JOSE limits and location ranges require application validation in addition to schema checks.
+
+## Device proof format
+
+Send a public P-256 JWK with 32-byte, unpadded base64url coordinates when requesting a challenge. For enrollment include the invitation. For token issuance use the registered device ID and key. Sign a compact ES256 JWT with the device's private key and put it in `proofJws`. Include these claims.
+
+- `aud` is `rescuemesh-device-proof`.
+- `sub` is the device UUID in canonical string form.
+- `purpose` is either `enroll` or `token`.
+- `challengeId`, `realmId` and `nonce` come from the challenge response.
+- `keyId` is the SHA-256 JWK thumbprint encoded as unpadded base64url. [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638)
+
+The server enforces the challenge's 60-second lifetime. A successful proof consumes the challenge transactionally and enrollment also consumes the invitation. The returned ES256 device certificate has audience `rescuemesh-mesh-peer`, a device public JWK and an expiry of at most seven days. Device access tokens have audience `rescuemesh-device-api` and last at most 15 minutes. Both carry the configured issuer, subject, realm and device key ID. The JOSE header's `kid` identifies the server signing key. Provision the corresponding public signing key to exercise clients through a trusted channel.
+
+## SOS cryptographic encoding
+
+Use lowercase UUIDs and UTC timestamps at seconds precision with either `Z` or `+00:00`. Preserve those timestamp strings when forwarding or retrying. Encrypt the payload as compact JWE with `alg=ECDH-ES`, `enc=A256GCM`, and `kid` set to the encryption JWK from enrollment. Compression is unsupported.
+
+Sign the envelope using detached compact ES256 JWS over RFC 8785 canonical JSON. Exclude `hopCount` and `originSignatureJws`. The receipt uses the same canonicalization with `receiptJws` excluded and a dedicated signing key. Signatures use the default base64url-encoded payload mode. A verified receipt can be recovered for 48 hours after acceptance. [JSON Canonicalization Scheme](https://www.rfc-editor.org/rfc/rfc8785)

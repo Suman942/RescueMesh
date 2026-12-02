@@ -14,7 +14,7 @@ RescueMesh is an offline-first emergency communication prototype for the Build w
 
 ## Progress
 
-The design package is in `docs/`, with 17 diagrams available as editable DOT, SVG, and PNG. The initial OpenAPI specification passed validation for 15 paths. It describes the planned API, while the running B1 service exposes the two health endpoints.
+The design package is in `docs/`, with 17 diagrams available as editable DOT, SVG, and PNG. The initial OpenAPI specification passed validation for 15 paths. The backend implements health checks, device authentication, and SOS ingestion.
 
 **Backend phase B1 is complete.** The `backend/` directory contains FastAPI, SQLAlchemy, Psycopg, Alembic, a Docker Compose development stack, and a pytest health check. Migration `0001` creates the device identity table. Compose is configured to apply the migration before starting the API.
 
@@ -24,9 +24,13 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 - Compose YAML parsed successfully. Docker was unavailable on the development machine, so the container stack with its configured PostgreSQL 17 image remains unverified.
 - `backend/.venv` is available locally and ignored. See the setup guide for commands and database configuration.
 
+**Backend phase B2 is implemented and verified locally.** Migration `0002` adds hashed enrollment invitations and 60-second device challenges. The API verifies ES256 device proofs and issues signed device certificates and short-lived access tokens. An administrative CLI creates single-use invitations. Local PostgreSQL tests passed for enrollment, proof replay, concurrent invitation use, expiry, and revocation. Enrollment by a physical Android device over staging HTTPS is still pending.
+
+**Backend phase B3 is implemented locally.** Migration `0003` adds incidents, initial status history, gateway relay records, and ingestion audit metadata. The gateway submits through `POST /v1/sos` or `POST /v1/sync`. The backend checks gateway authorization and the origin signature, decrypts the SOS payload, and stores the original signed receipt. The PostgreSQL tests cover competing gateways, identical receipts, signature tampering, invalid payloads, and mixed batch results. Android-to-staging gateway upload remains pending.
+
 ## Next implementation phase
 
-**B2 · Device enrollment and authentication.** Use the existing OpenAPI contract to implement invitation-based enrollment, single-use challenges and device token issuance. Build on the `devices` table and add the required Alembic migrations. The phase is complete when a staging device enrolls over HTTPS and a reused enrollment proof is rejected. B3 then adds signed SOS ingestion, duplicate handling, and server receipts.
+**B4 · Secure operator access.** Wire OIDC, sessions, roles, and realm scope for the operator API. Verify that an authorized operator session works and cross-realm access is rejected.
 
 Android and mesh SDK implementation are still pending. The first device checkpoints are bidirectional offline communication on two phones, a three-phone relay with no direct sender-to-receiver link, and delayed forwarding after a relay restart.
 

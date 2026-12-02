@@ -2,7 +2,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from rescuemesh.database import database_url
-from rescuemesh.models import metadata
+from rescuemesh.sos_models import metadata
 
 
 def run_migrations() -> None:

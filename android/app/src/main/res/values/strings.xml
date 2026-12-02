@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">RescueMesh</string>
+    <string name="demo_mode">Demo mode</string>
+    <string name="nav_sos">SOS</string>
+    <string name="nav_history">History</string>
+    <string name="sos_title">Request help</string>
+    <string name="sos_intro">Choose the kind of help you need and add a short note if useful.</string>
+    <string name="category_heading">What do you need?</string>
+    <string name="category_medical">Medical</string>
+    <string name="category_evacuation">Evacuation</string>
+    <string name="category_supplies">Supplies</string>
+    <string name="category_other">Other</string>
+    <string name="note_label">Note (optional)</string>
+    <string name="note_placeholder">Add details that would help a responder</string>
+    <string name="note_count">%1$d / %2$d</string>
+    <string name="choose_category">Choose a category to continue.</string>
+    <string name="location_title">Location</string>
+    <string name="location_preview">GPS is unavailable in this demo.</string>
+    <string name="review_sos">Review test SOS</string>
+    <string name="review_title">Review test SOS</string>
+    <string name="review_description">This test entry stays in this app session. It does not contact responders.</string>
+    <string name="save_sos">Save test SOS</string>
+    <string name="cancel">Cancel</string>
+    <string name="history_title">SOS history</string>
+    <string name="history_description">Review the test SOS requests created in this session.</string>
+    <string name="history_empty">No test requests yet</string>
+    <string name="history_empty_body">Create a test SOS to see how it will appear in your history.</string>
+    <string name="create_sos">Create a test SOS</string>
+    <string name="saved_in_demo">Saved in demo</string>
+    <string name="location_not_attached">No location attached</string>
+</resources>

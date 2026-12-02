@@ -1,8 +1,18 @@
-# RescueMesh Android transport test
+# RescueMesh Android
 
-The Android project contains `:mesh-sdk`, a direct-peer transport library, and `:transport-demo`, a small foreground test app for the first two-phone feasibility check. The demo uses synthetic messages and works independently of the backend.
+The Android project contains `:app`, the participant UI prototype, `:mesh-sdk`, a direct-peer transport library, and `:transport-demo`, a foreground app for the first two-phone feasibility check.
 
-## Build
+## Preview the participant app
+
+Open the `android` folder in Android Studio, select the `app` run configuration, and run it on an emulator or phone. The SOS form includes category selection, an optional note, and a review dialog. Saving adds a test entry to session history. Use synthetic data. The prototype does not acquire GPS or transfer SOS messages.
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+```
+
+The participant APK is at `app/build/outputs/apk/debug/app-debug.apk`. Android Studio can also preview the light SOS screen and dark history screen in `RescueScreen.kt`.
+
+## Build the transport test
 
 Use JDK 17 and install Android SDK Platform 35. From this directory, run:
 

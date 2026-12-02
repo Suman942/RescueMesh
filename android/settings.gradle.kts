@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "RescueMesh"
-include(":mesh-sdk", ":transport-demo")
+include(":app", ":mesh-sdk", ":transport-demo")

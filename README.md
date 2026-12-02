@@ -2,6 +2,7 @@
 
 See the [backend setup](backend/README.md) to run the API and PostgreSQL locally.
 See the [Android transport test](android/README.md) to build the demo and run the first two-phone checkpoint.
+Open the [animated RescueMesh demo](docs/rescuemesh-demo.html) in a browser to follow an SOS through the mesh.
 
 RescueMesh is an Android-first disaster communication prototype. Nearby phones carry SOS messages across intermittent contacts. A phone with internet access can upload an SOS to a dashboard for authorized exercise operators.
 

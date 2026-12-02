@@ -4,4 +4,6 @@ A participant creates an SOS, optionally attaches a location and leaves a mesh s
 
 The Android app owns SOS workflows. The SDK owns transport and generic delivery. FastAPI owns server acceptance and incident management. The React dashboard owns the operator experience.
 
+The [animated relay demo](rescuemesh-demo.html) shows three offline transfers and the gateway upload, with examples of delayed contact and backend downtime.
+
 Success is a repeatable three-device demonstration with an enforced A–B–C topology, relay restart, delayed gateway connectivity and one incident on the dashboard. See the [demo plan](18-competition-demo-plan.md).

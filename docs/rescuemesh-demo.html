@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>How RescueMesh works</title>
+<style>
+:root {
+    font-family:system-ui,-apple-system,sans-serif;
+    color:#162b27;
+    background:#f1f5ee;
+    line-height:1.5;
+    --ink:#162b27;
+    --muted:#4c635b;
+    --line:#c9d8cd;
+    --paper:#fcfdf8;
+    --pine:#123c34;
+    --green:#17664f;
+    --mint:#a7e6cc;
+    --peach:#fbe3d7;
+    --accent:#a33e25
+}
+
+* {
+    box-sizing:border-box
+}
+
+body {
+    margin:0
+}
+
+button,select,input {
+    font:inherit
+}
+
+button,select,.link-button {
+    color:inherit
+}
+
+button,select {
+    cursor:pointer
+}
+
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {
+    outline:3px solid #b64a2d;
+    outline-offset:3px
+}
+
+a {
+    color:var(--green)
+}
+
+.wrap {
+    width:min(1140px,calc(100% - 40px));
+    margin:auto
+}
+
+.mast {
+    border-bottom:1px solid var(--line)
+}
+
+.mast .wrap {
+    min-height:64px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:18px
+}
+
+.wordmark {
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-weight:800;
+    letter-spacing:-.02em
+}
+
+.mark {
+    width:30px;
+    height:30px;
+    border-radius:9px;
+    background:var(--pine);
+    display:grid;
+    place-items:center;
+    color:var(--mint)
+}
+
+.mark::before {
+    content:"";
+    width:13px;
+    height:13px;
+    border:1px solid currentColor;
+    border-radius:100%;
+    box-shadow:inset 0 0 0 3px var(--pine),inset 0 0 0 5px currentColor
+}
+
+.mast a {
+    font-size:.88rem
+}
+
+main {
+    padding:42px 0 48px
+}
+
+.header {
+    display:grid;
+    grid-template-columns:1fr minmax(220px,330px);
+    align-items:end;
+    gap:24px;
+    margin-bottom:28px
+}
+
+h1,h2,h3,p {
+    margin:0
+}
+
+h1 {
+    font-size:clamp(2.4rem,6.5vw,5.2rem);
+    font-weight:820;
+    letter-spacing:-.075em;
+    line-height:1
+}
+
+.header p {
+    font-size:1rem;
+    color:var(--muted);
+    max-width:34ch
+}
+
+.sim {
+    border-radius:22px;
+    overflow:hidden;
+    border:1px solid var(--line);
+    background:var(--paper)
+}
+
+.sim-header {
+    padding:20px 24px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px
+}
+
+.sim-header h2,.section h2 {
+    font-size:1.35rem;
+    letter-spacing:-.04em
+}
+
+.scenario {
+    display:flex;
+    gap:8px;
+    align-items:center;
+    font-size:.88rem;
+    font-weight:650;
+    max-width:100%
+}
+
+.scenario select {
+    min-width:0
+}
+
+select {
+    min-height:42px;
+    max-width:100%;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--paper);
+    padding:6px 10px
+}
+
+.stage {
+    background:var(--pine);
+    color:#f6fff9;
+    padding:26px 24px 24px
+}
+
+.stage-heading {
+    display:flex;
+    justify-content:space-between;
+    gap:16px;
+    align-items:center;
+    margin-bottom:22px
+}
+
+.stage-heading p {
+    font-size:.88rem;
+    color:#c2dfd1
+}
+
+.stage-legend {
+    display:flex;
+    gap:16px;
+    flex-wrap:wrap;
+    font-size:.8rem;
+    color:#e1f4eb
+}
+
+.stage-legend span {
+    display:flex;
+    align-items:center;
+    gap:6px
+}
+
+.legend-wire {
+    width:20px;
+    border-top:2px solid var(--mint)
+}
+
+.legend-wire.internet {
+    border-top-style:dashed
+}
+
+.network {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(18px,.30fr) minmax(0,1fr) minmax(18px,.30fr) minmax(0,1fr) minmax(18px,.30fr) minmax(0,1fr) minmax(18px,.30fr) minmax(0,1fr);
+    align-items:start
+}
+
+.node {
+    min-width:0
+}
+
+.node-inner {
+    border-radius:12px;
+    padding:12px 10px 11px;
+    min-height:116px;
+    background:#1a473e;
+    border:1px solid #5d887c;
+    transition:background .2s,border-color .2s
+}
+
+.node.current .node-inner {
+    border-color:#b7f3d8;
+    background:#245c4d
+}
+
+.node.stored .node-inner {
+    border-color:#8bb19e
+}
+
+.node strong {
+    display:block;
+    font-size:1rem;
+    overflow-wrap:anywhere
+}
+
+.node .caption {
+    display:block;
+    color:#c2dfd1;
+    font-size:.77rem;
+    margin-top:4px
+}
+
+.node .evidence {
+    display:block;
+    color:#d9fbed;
+    font-size:.8rem;
+    font-weight:700;
+    margin-top:11px
+}
+
+.node.current .evidence::before {
+    content:"";
+    display:inline-block;
+    width:7px;
+    height:7px;
+    background:var(--mint);
+    border-radius:100%;
+    margin-right:6px;
+    vertical-align:1px
+}
+
+.link {
+    position:relative;
+    border-top:2px solid #6a9485;
+    margin-top:43px
+}
+
+.link.internet {
+    border-top-style:dashed
+}
+
+.link.used,.link.active {
+    border-color:var(--mint)
+}
+
+.link.blocked {
+    border-color:#f3aa87;
+    border-top-style:dotted
+}
+
+.link.active::after {
+    content:"";
+    position:absolute;
+    left:0;
+    top:-5px;
+    width:8px;
+    height:8px;
+    background:#c3ffe2;
+    border-radius:100%;
+    animation:travel-x .72s ease-out both
+}
+
+@keyframes travel-x {
+    from {
+        left:0;
+        opacity:.8
+    }
+    to {
+        left:calc(100% - 6px);
+        opacity:1
+    }
+}
+
+.stage-status {
+    display:flex;
+    align-items:flex-start;
+    gap:14px;
+    border-top:1px solid #548175;
+    margin-top:22px;
+    padding-top:17px
+}
+
+.step-label {
+    color:#c6e4d7;
+    font-size:.83rem;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+    padding-top:2px
+}
+
+.stage-status h3 {
+    font-size:1.14rem;
+    line-height:1.3
+}
+
+.stage-status p {
+    color:#d3e9df;
+    margin-top:4px;
+    font-size:.91rem;
+    max-width:70ch
+}
+
+.controlbar {
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:14px 24px;
+    flex-wrap:wrap
+}
+
+.controlbar .progress {
+    flex:1;
+    min-width:80px;
+    margin-left:8px;
+    height:7px;
+    border-radius:8px;
+    background:#e1eae0;
+    overflow:hidden
+}
+
+.progress span {
+    display:block;
+    height:100%;
+    width:0;
+    background:var(--green);
+    transition:width .25s ease
+}
+
+button {
+    min-height:42px;
+    min-width:70px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:5px 12px;
+    background:var(--paper);
+    font-weight:680
+}
+
+button.primary {
+    background:var(--green);
+    color:white;
+    border-color:var(--green)
+}
+
+button:disabled {
+    cursor:default;
+    opacity:.48
+}
+
+.sections {
+    display:grid;
+    grid-template-columns:1.08fr 1fr;
+    gap:28px;
+    margin-top:28px
+}
+
+.section {
+    border-top:1px solid var(--line);
+    padding-top:17px;
+    min-width:0
+}
+
+.section p {
+    color:var(--muted);
+    font-size:.94rem;
+    margin-top:7px
+}
+
+.section label {
+    display:flex;
+    justify-content:space-between;
+    gap:12px;
+    font-size:.9rem;
+    font-weight:650;
+    margin-top:12px
+}
+
+.section label output {
+    color:var(--green);
+    white-space:nowrap;
+    font-variant-numeric:tabular-nums
+}
+
+input[type=range] {
+    accent-color:var(--green);
+    width:100%;
+    margin:6px 0
+}
+
+.distance {
+    display:flex;
+    gap:10px;
+    align-items:baseline;
+    flex-wrap:wrap;
+    margin-top:8px
+}
+
+.distance output {
+    font-size:2.45rem;
+    color:var(--pine);
+    font-weight:820;
+    line-height:1;
+    letter-spacing:-.05em
+}
+
+.distance span {
+    font-size:.88rem;
+    color:var(--muted)
+}
+
+pre {
+    background:#e7eee5;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:13px 15px;
+    overflow:auto;
+    font:13px/1.5 ui-monospace,monospace;
+    color:#174236;
+    margin:12px 0 0
+}
+
+.limitations {
+    margin-top:30px;
+    border-left:3px solid #bd5b3a;
+    padding:2px 12px
+}
+
+.limitations h2 {
+    font-size:1.05rem
+}
+
+.limitations p {
+    font-size:.91rem;
+    color:var(--muted);
+    margin-top:4px;
+    max-width:80ch
+}
+
+footer {
+    border-top:1px solid var(--line);
+    padding:16px 0;
+    color:var(--muted);
+    font-size:.84rem
+}
+
+@media(max-width:720px) {
+    main {
+        padding-top:26px
+    }
+    .header {
+        grid-template-columns:1fr;
+        gap:12px
+    }
+    .header p {
+        max-width:58ch
+    }
+    .node-inner {
+        padding:8px 6px
+    }
+    .node strong {
+        font-size:.85rem
+    }
+    .node .caption,.node .evidence {
+        font-size:.72rem
+    }
+    .sections {
+        gap:16px
+    }
+}
+
+@media(max-width:540px) {
+    .wrap {
+        width:calc(100% - 24px)
+    }
+    .sim-header,.stage,.controlbar {
+        padding:14px
+    }
+    .sim-header {
+        align-items:flex-start;
+        flex-direction:column;
+        gap:9px
+    }
+    .stage-heading {
+        margin-bottom:12px;
+        align-items:flex-start;
+        flex-direction:column;
+        gap:6px
+    }
+    .network {
+        display:flex;
+        flex-direction:column;
+        align-items:stretch
+    }
+    .node-inner {
+        min-height:0;
+        padding:8px 11px;
+        display:grid;
+        grid-template-columns:1fr 1fr;
+        gap:0 10px
+    }
+    .node strong {
+        font-size:.92rem
+    }
+    .node .caption {
+        grid-column:1
+    }
+    .node .evidence {
+        grid-column:2;
+        grid-row:1/span 2;
+        margin:0;
+        align-self:center
+    }
+    .link,.link.internet,.link.blocked {
+        height:15px;
+        align-self:flex-start;
+        margin:0 0 0 23px;
+        border-top:0;
+        border-left:2px solid #6a9485
+    }
+    .link.internet {
+        border-left-style:dashed
+    }
+    .link.used,.link.active {
+        border-left-color:var(--mint)
+    }
+    .link.blocked {
+        border-left:2px dotted #f3aa87
+    }
+    .link.active::after {
+        left:-5px;
+        top:0;
+        animation:travel-y .55s ease-out both
+    }
+    .stage-status {
+        margin-top:14px;
+        padding-top:12px;
+        gap:9px
+    }
+    .step-label {
+        font-size:.75rem
+    }
+    .sections {
+        grid-template-columns:1fr
+    }
+}
+
+@keyframes travel-y {
+    from {
+        top:0
+    }
+    to {
+        top:calc(100% - 4px)
+    }
+}
+
+@media(prefers-reduced-motion:reduce) {
+    *,*::before,*::after {
+        animation:none!important;
+        transition:none!important
+    }
+}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap">
+    <span class="wordmark"><span class="mark" aria-hidden="true"></span>RescueMesh</span>
+    <a href="08-mesh-networking-protocol.md">Mesh protocol</a>
+</div></header>
+<main class="wrap">
+    <div class="header">
+        <h1>How RescueMesh works</h1>
+        <p>A flood cuts mobile service in a village. Nearby phones carry an SOS until one can reach the rescue backend.</p>
+    </div>
+    <section class="sim" aria-labelledby="relay-title">
+        <div class="sim-header">
+            <h2 id="relay-title">Follow an SOS</h2>
+            <label class="scenario">Scenario
+                <select id="scenario">
+                    <option value="normal">Continuous contact</option>
+                    <option value="gap">Relays out of range</option>
+                    <option value="server">Backend outage</option>
+                </select>
+            </label>
+        </div>
+        <div class="stage">
+            <div class="stage-heading">
+                <p>All participating phones have an active RescueMesh session.</p>
+                <div class="stage-legend" aria-label="Connection legend">
+                    <span><i class="legend-wire" aria-hidden="true"></i>Nearby link</span>
+                    <span><i class="legend-wire internet" aria-hidden="true"></i>Internet upload</span>
+                </div>
+            </div>
+            <div class="network" role="group" aria-label="SOS route from Phone A to Phone D and the backend">
+                <div class="node" data-node="0"><div class="node-inner"><strong>Phone A</strong><span class="caption">Sender · offline</span><span class="evidence"></span></div></div>
+                <div class="link" data-link="0" aria-hidden="true"></div>
+                <div class="node" data-node="1"><div class="node-inner"><strong>Phone B</strong><span class="caption">Relay · offline</span><span class="evidence"></span></div></div>
+                <div class="link" data-link="1" aria-hidden="true"></div>
+                <div class="node" data-node="2"><div class="node-inner"><strong>Phone C</strong><span class="caption">Relay · offline</span><span class="evidence"></span></div></div>
+                <div class="link" data-link="2" aria-hidden="true"></div>
+                <div class="node" data-node="3"><div class="node-inner"><strong>Phone D</strong><span class="caption">Gateway · online</span><span class="evidence"></span></div></div>
+                <div class="link internet" data-link="3" aria-hidden="true"></div>
+                <div class="node" data-node="4"><div class="node-inner"><strong>Backend</strong><span class="caption">API + PostgreSQL</span><span class="evidence"></span></div></div>
+            </div>
+            <div class="stage-status" role="status" aria-atomic="true">
+                <span class="step-label" id="step-label"></span>
+                <div><h3 id="step-title"></h3><p id="step-copy"></p></div>
+            </div>
+        </div>
+        <div class="controlbar">
+            <button class="primary" type="button" id="play">Play</button>
+            <button type="button" id="step">Next step</button>
+            <button type="button" id="reset">Reset</button>
+            <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+        </div>
+    </section>
+
+    <div class="sections">
+        <section class="section" aria-labelledby="payload-title">
+            <h2 id="payload-title">What travels with the SOS</h2>
+            <p>The alert carries Phone A’s original location if available. Relays carry the signed, encrypted message and increment the hop count. They do not substitute their own location.</p>
+            <pre aria-label="Illustrative SOS fields">category: medical
+note: "Need immediate assistance"
+location: 26.1445, 91.7362
+hopCount: <span id="payload-hop">0</span>
+maxHops: 6</pre>
+            <p>Illustrative decoded fields. The signed SOS body is encrypted in transit. The hop count is routing metadata.</p>
+        </section>
+        <section class="section" aria-labelledby="range-title">
+            <h2 id="range-title">How far could it travel?</h2>
+            <label for="spacing">Distance between phones <output id="spacing-value" for="spacing"></output></label>
+            <input id="spacing" type="range" min="10" max="100" step="5" value="50">
+            <label for="phones">Participating phones <output id="phones-value" for="phones"></output></label>
+            <input id="phones" type="range" min="2" max="9" value="5">
+            <div class="distance"><output id="distance" for="spacing phones"></output><span id="distance-label">theoretical end-to-end reach</span></div>
+            <p id="range-note">Assumes a straight chain and successful links. Walls, terrain, hardware, and interference affect actual range.</p>
+        </section>
+    </div>
+
+    <aside class="limitations">
+        <h2>When delivery has to wait</h2>
+        <p>Without a reachable peer, the SOS stays on the sender. Without an internet-connected gateway, it cannot reach remote operators. Relays can forward locally while an upload is pending. A server receipt confirms acceptance. Operator acknowledgement is a separate action.</p>
+    </aside>
+</main>
+<footer><div class="wrap">This simulation shows the intended RescueMesh flow with synthetic data. The current Android demo supports direct two-phone transport. Multi-hop and durable relay are planned.</div></footer>
+<script>
+"use strict";
+
+const create = {
+    node: 0, hops: 0, title: "A creates and stores an SOS",
+    copy: "The alert starts on Phone A. It is saved locally and waits for a participating phone within radio range."
+};
+const firstHop = {
+    node: 1, hops: 1, link: 0, title: "B receives and stores the alert",
+    copy: "A and B exchange the SOS over a Nearby connection. B stores a copy before acknowledging peer receipt."
+};
+const waitForContact = {
+    node: 1, hops: 1, blocked: 1, title: "B holds the SOS while C is out of range",
+    copy: "B keeps the SOS in its local Room database. The phones do not need to form a connected chain at the same time."
+};
+const secondHop = {
+    node: 2, hops: 2, link: 1, title: "C receives the SOS from B",
+    copy: "When B and C can connect, B forwards the stored SOS. This is the second offline hop."
+};
+const thirdHop = {
+    node: 3, hops: 3, link: 2, title: "D receives the SOS and can act as gateway",
+    copy: "The third transfer still uses a Nearby link. D has internet, so it can now try the backend API."
+};
+const waitForServer = {
+    node: 3, hops: 3, blocked: 3, title: "D keeps the upload pending",
+    copy: "The backend is temporarily unavailable. D retains the SOS and retries with the same message ID after service returns."
+};
+const upload = {
+    node: 4, hops: 3, link: 3, title: "The backend accepts the SOS",
+    copy: "D uploads over HTTPS. The backend stores one incident in PostgreSQL, returns a signed receipt, and makes the incident available to authorized operators."
+};
+const scenarios = {
+    normal: [create, firstHop, secondHop, thirdHop, upload],
+    gap: [create, firstHop, waitForContact, secondHop, thirdHop, upload],
+    server: [create, firstHop, secondHop, thirdHop, waitForServer, upload]
+};
+
+const select = document.getElementById("scenario");
+const play = document.getElementById("play");
+const next = document.getElementById("step");
+const reset = document.getElementById("reset");
+const nodes = [...document.querySelectorAll("[data-node]")];
+const links = [...document.querySelectorAll("[data-link]")];
+let position = 0;
+let timer = null;
+
+function render() {
+    const steps = scenarios[select.value];
+    const state = steps[position];
+    const finished = position === steps.length - 1;
+    nodes.forEach((element, index) => {
+        element.classList.toggle("current", index === state.node);
+        element.classList.toggle("stored", index <= state.node);
+        element.querySelector(".evidence").textContent = index === 4
+            ? (state.node === 4 ? "SOS accepted" : "Awaiting upload")
+            : (index <= state.node ? "Copy stored" : "No copy yet");
+    });
+    links.forEach((element, index) => {
+        element.classList.toggle("used", index < state.node);
+        element.classList.toggle("active", index === state.link);
+        element.classList.toggle("blocked", index === state.blocked);
+    });
+    document.getElementById("step-label").textContent = position + " / " + (steps.length - 1);
+    document.getElementById("step-title").textContent = state.title;
+    document.getElementById("step-copy").textContent = state.copy;
+    document.getElementById("payload-hop").textContent = state.hops;
+    document.getElementById("progress").style.width = (position / (steps.length - 1) * 100) + "%";
+    next.disabled = finished;
+    play.textContent = timer !== null ? "Pause" : (finished ? "Replay" : "Play");
+}
+
+function pause() {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+}
+
+function advance() {
+    const last = scenarios[select.value].length - 1;
+    if (position < last) position++;
+    if (position === last) pause();
+    render();
+}
+
+function restart() {
+    pause();
+    position = 0;
+    render();
+}
+
+next.addEventListener("click", () => {
+    pause();
+    advance();
+});
+reset.addEventListener("click", restart);
+select.addEventListener("change", restart);
+play.addEventListener("click", () => {
+    if (timer !== null) {
+        pause();
+    } else {
+        if (position === scenarios[select.value].length - 1) position = 0;
+        timer = setInterval(advance, 2200);
+    }
+    render();
+});
+
+const spacing = document.getElementById("spacing");
+const phones = document.getElementById("phones");
+function updateRange() {
+    const metres = Number(spacing.value);
+    const count = Number(phones.value);
+    const linksNeeded = count - 1;
+    document.getElementById("spacing-value").textContent = metres + " m";
+    document.getElementById("phones-value").textContent = count;
+    document.getElementById("distance").textContent = (linksNeeded * metres) + " m";
+    const note = "Assumes a straight chain and successful links. Walls, terrain, hardware, and interference affect actual range.";
+    document.getElementById("range-note").textContent = linksNeeded > 6
+        ? note + " The example’s six-hop limit caps this configuration at " + (6 * metres) + " m."
+        : note;
+}
+spacing.addEventListener("input", updateRange);
+phones.addEventListener("input", updateRange);
+updateRange();
+render();
+</script>
+</body>
+</html>

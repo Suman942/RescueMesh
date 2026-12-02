@@ -1,0 +1,20 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Staging deployment", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  a [label="Android gateways"];
+  b [label="Operator browser"];
+  c [label="Public TLS reverse proxy\nOnly published service port"];
+  d [label="Static Vite build"];
+  e [label="FastAPI container\nPrivate service network"];
+  f [label="PostgreSQL volume\nEncrypted backups"];
+  g [label="OIDC provider"];
+  h [label="Map tile provider"];
+  a -> c [label="HTTPS"];
+  b -> c [label="HTTPS"];
+  c -> d [label="Static files"];
+  c -> e [label="API routes"];
+  e -> f [label="Private DB connection"];
+  e -> g [label="OIDC metadata / code exchange"];
+  b -> h [label="HTTPS tiles"];
+}

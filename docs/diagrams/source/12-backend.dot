@@ -1,0 +1,22 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Backend modular monolith", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  a [label="HTTPS API\nFastAPI + Pydantic"];
+  b [label="Enrollment and auth"];
+  c [label="Ingestion and receipts"];
+  d [label="Incidents and status"];
+  e [label="Operator queries"];
+  f [label="Audit and health"];
+  g [label="SQLAlchemy + PostgreSQL\nAlembic migrations"];
+  a -> b;
+  a -> c;
+  a -> d;
+  a -> e;
+  a -> f;
+  b -> g;
+  c -> g;
+  d -> g;
+  e -> g;
+  f -> g;
+}

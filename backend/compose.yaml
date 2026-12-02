@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: rescuemesh
+      POSTGRES_USER: rescuemesh
+      POSTGRES_PASSWORD: "${RESCUEMESH_DEV_DB_PASSWORD:-rescuemesh-local}"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "rescuemesh", "-d", "rescuemesh"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    image: rescuemesh-backend:local
+    build: .
+    environment:
+      RESCUEMESH_DATABASE_URL: "postgresql+psycopg://rescuemesh:${RESCUEMESH_DEV_DB_PASSWORD:-rescuemesh-local}@db:5432/rescuemesh"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: rescuemesh-backend:local
+    pull_policy: never
+    environment:
+      RESCUEMESH_DATABASE_URL: "postgresql+psycopg://rescuemesh:${RESCUEMESH_DEV_DB_PASSWORD:-rescuemesh-local}@db:5432/rescuemesh"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

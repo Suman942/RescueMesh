@@ -1,0 +1,1640 @@
+openapi: 3.0.3
+info:
+  title: RescueMesh exercise API
+  version: 0.1.0
+  description: Same-origin operator API and TLS device API. SOS content is encrypted in transit.
+paths:
+  /auth/login:
+    get:
+      operationId: startOperatorLogin
+      summary: Start an OIDC authorization code flow with PKCE
+      security: []
+      responses:
+        '302':
+          description: Redirect to the configured identity provider
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        '503':
+          description: Identity provider temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/callback:
+    get:
+      operationId: completeOperatorLogin
+      summary: Verify the OIDC response and create a same-origin operator session
+      security: []
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+        - in: query
+          name: code
+          schema:
+            type: string
+            maxLength: 4096
+        - in: query
+          name: error
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '302':
+          description: Redirect to the dashboard with the operator session cookie
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        '400':
+          description: Invalid state, expired authorization or invalid callback parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authorization denied or account is outside the exercise realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Identity provider temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/device-auth/challenges:
+    post:
+      operationId: requestDeviceChallenge
+      summary: Create a 60-second single-use enrollment or token challenge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChallengeRequest'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Challenge'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/devices:
+    post:
+      operationId: enrollDevice
+      summary: Consume an enrollment challenge and invitation atomically
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proof'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registered'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicting digest, consumed proof or stale version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/device-auth/tokens:
+    post:
+      operationId: issueDeviceToken
+      summary: Verify a token challenge and device proof of possession
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proof'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceToken'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicting digest, consumed proof or stale version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/sos:
+    post:
+      operationId: submitSos
+      summary: Submit one signed SOS using messageId and immutable digest for idempotency
+      security:
+        - deviceBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Envelope'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicting digest, consumed proof or stale version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Request too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/sync:
+    post:
+      operationId: syncPending
+      summary: Synchronize up to 25 messages with a per-envelope outcome
+      security:
+        - deviceBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Batch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncResult'
+                    maxItems: 25
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Request too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/devices/me/sos/{messageId}:
+    get:
+      operationId: getOriginStatus
+      summary: Read server receipt and operator status for an SOS owned by this device
+      security:
+        - deviceBearer: []
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OriginStatus'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/operators/me:
+    get:
+      operationId: getOperatorSession
+      summary: Return current operator role and anti-CSRF token
+      security:
+        - operatorSession: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/incidents/summary:
+    get:
+      operationId: getIncidentSummary
+      summary: Count incidents in the current operator realm
+      security:
+        - operatorSession: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - medical
+              - evacuation
+              - supplies
+              - other
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - normal
+              - urgent
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - received
+              - acknowledged
+              - in_progress
+              - resolved
+              - dismissed
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: bbox
+          in: query
+          required: false
+          schema:
+            type: array
+            minItems: 4
+            maxItems: 4
+            items:
+              type: number
+            description: west,south,east,north. Cross-antimeridian bounds are outside MVP.
+          style: form
+          explode: false
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+          headers:
+            ETag:
+              schema:
+                type: string
+                maxLength: 256
+            Cache-Control:
+              schema:
+                type: string
+                maxLength: 256
+        '304':
+          description: Not modified
+          headers:
+            ETag:
+              schema:
+                type: string
+                maxLength: 256
+            Cache-Control:
+              schema:
+                type: string
+                maxLength: 256
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/incidents:
+    get:
+      operationId: listIncidents
+      summary: List incidents in descending received-time and ID order
+      security:
+        - operatorSession: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - medical
+              - evacuation
+              - supplies
+              - other
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - normal
+              - urgent
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - received
+              - acknowledged
+              - in_progress
+              - resolved
+              - dismissed
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: bbox
+          in: query
+          required: false
+          schema:
+            type: array
+            minItems: 4
+            maxItems: 4
+            items:
+              type: number
+            description: west,south,east,north. Cross-antimeridian bounds are outside MVP.
+          style: form
+          explode: false
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 256
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentPage'
+          headers:
+            ETag:
+              schema:
+                type: string
+                maxLength: 256
+            Cache-Control:
+              schema:
+                type: string
+                maxLength: 256
+        '304':
+          description: Not modified
+          headers:
+            ETag:
+              schema:
+                type: string
+                maxLength: 256
+            Cache-Control:
+              schema:
+                type: string
+                maxLength: 256
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/incidents/{incidentId}:
+    get:
+      operationId: getIncident
+      summary: Read an incident and status history within the operator realm
+      security:
+        - operatorSession: []
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentDetail'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /v1/incidents/{incidentId}/status:
+    patch:
+      operationId: updateIncidentStatus
+      summary: Apply a permitted transition if expectedVersion matches
+      security:
+        - operatorSession: []
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusWrite'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentDetail'
+        '400':
+          description: Malformed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden in this role or realm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicting digest, consumed proof or stale version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Schema validation failed or transition prohibited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+  /health/live:
+    get:
+      operationId: checkLiveness
+      summary: Check process liveness
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /health/ready:
+    get:
+      operationId: checkReadiness
+      summary: Check availability of DB and required keys
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before retry
+components:
+  securitySchemes:
+    deviceBearer:
+      type: http
+      scheme: bearer
+    operatorSession:
+      type: apiKey
+      in: cookie
+      name: rescuemesh_session
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - requestId
+      properties:
+        code:
+          type: string
+          maxLength: 64
+        message:
+          type: string
+          maxLength: 300
+        requestId:
+          type: string
+          format: uuid
+    ChallengeRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - purpose
+        - deviceId
+        - publicKeyJwk
+      properties:
+        purpose:
+          type: string
+          enum:
+            - enroll
+            - token
+        deviceId:
+          type: string
+          format: uuid
+        publicKeyJwk:
+          type: object
+          additionalProperties: false
+          required:
+            - kty
+            - crv
+            - x
+            - 'y'
+          properties:
+            kty:
+              type: string
+              enum:
+                - EC
+            crv:
+              type: string
+              enum:
+                - P-256
+            x:
+              type: string
+              maxLength: 43
+            'y':
+              type: string
+              maxLength: 43
+        invite:
+          type: string
+          maxLength: 128
+    Challenge:
+      type: object
+      additionalProperties: false
+      required:
+        - challengeId
+        - nonce
+        - realmId
+        - expiresAt
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        nonce:
+          type: string
+          maxLength: 128
+        realmId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+    Proof:
+      type: object
+      additionalProperties: false
+      required:
+        - deviceId
+        - challengeId
+        - proofJws
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        challengeId:
+          type: string
+          format: uuid
+        proofJws:
+          type: string
+          maxLength: 4096
+    Registered:
+      type: object
+      additionalProperties: false
+      required:
+        - deviceId
+        - realmId
+        - keyId
+        - deviceCertificate
+        - encryptionPublicJwk
+        - encryptionKeyExpiresAt
+        - certExpiresAt
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        realmId:
+          type: string
+          format: uuid
+        keyId:
+          type: string
+          maxLength: 128
+        deviceCertificate:
+          type: string
+          maxLength: 4096
+        encryptionPublicJwk:
+          type: object
+          additionalProperties: false
+          required:
+            - kty
+            - crv
+            - kid
+            - x
+            - 'y'
+          properties:
+            kty:
+              type: string
+              enum:
+                - EC
+            crv:
+              type: string
+              enum:
+                - P-256
+            kid:
+              type: string
+              maxLength: 128
+            x:
+              type: string
+              maxLength: 43
+            'y':
+              type: string
+              maxLength: 43
+        encryptionKeyExpiresAt:
+          type: string
+          format: date-time
+        certExpiresAt:
+          type: string
+          format: date-time
+    DeviceToken:
+      type: object
+      additionalProperties: false
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+          maxLength: 4096
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: integer
+          minimum: 1
+          maximum: 900
+    Envelope:
+      type: object
+      additionalProperties: false
+      required:
+        - protocolVersion
+        - realmId
+        - messageId
+        - originDeviceId
+        - originKeyId
+        - createdAt
+        - expiresAt
+        - priority
+        - maxHops
+        - payloadType
+        - ciphertextJwe
+        - originSignatureJws
+        - hopCount
+      properties:
+        protocolVersion:
+          type: integer
+          minimum: 1
+          maximum: 1
+        realmId:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        originDeviceId:
+          type: string
+          format: uuid
+        originKeyId:
+          type: string
+          maxLength: 128
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        priority:
+          type: string
+          enum:
+            - normal
+            - urgent
+        maxHops:
+          type: integer
+          minimum: 1
+          maximum: 8
+        payloadType:
+          type: string
+          enum:
+            - rescuemesh.sos.v1
+        ciphertextJwe:
+          type: string
+          maxLength: 11000
+        originSignatureJws:
+          type: string
+          maxLength: 4096
+        hopCount:
+          type: integer
+          minimum: 0
+          maximum: 8
+    Location:
+      type: object
+      additionalProperties: false
+      required:
+        - latitude
+        - longitude
+        - accuracyM
+        - capturedAt
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        accuracyM:
+          type: number
+          minimum: 0
+        capturedAt:
+          type: string
+          format: date-time
+    SosPayload:
+      type: object
+      additionalProperties: false
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - medical
+            - evacuation
+            - supplies
+            - other
+        note:
+          type: string
+          maxLength: 500
+        location:
+          $ref: '#/components/schemas/Location'
+    Receipt:
+      type: object
+      additionalProperties: false
+      required:
+        - realmId
+        - messageId
+        - envelopeDigest
+        - incidentId
+        - acceptedAt
+        - receiptExpiresAt
+        - signingKeyId
+        - receiptJws
+      properties:
+        realmId:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        envelopeDigest:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        incidentId:
+          type: string
+          format: uuid
+        acceptedAt:
+          type: string
+          format: date-time
+        receiptExpiresAt:
+          type: string
+          format: date-time
+        signingKeyId:
+          type: string
+          maxLength: 128
+        receiptJws:
+          type: string
+          maxLength: 4096
+    Batch:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Envelope'
+          maxItems: 25
+          minItems: 1
+    SyncResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - messageId
+            - outcome
+            - receipt
+          properties:
+            messageId:
+              type: string
+              format: uuid
+            outcome:
+              type: string
+              enum:
+                - accepted
+                - duplicate
+            receipt:
+              $ref: '#/components/schemas/Receipt'
+        - type: object
+          additionalProperties: false
+          required:
+            - messageId
+            - outcome
+            - code
+          properties:
+            messageId:
+              type: string
+              format: uuid
+            outcome:
+              type: string
+              enum:
+                - rejected
+                - retry
+            code:
+              type: string
+              maxLength: 64
+    StatusEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - to
+        - changedAt
+        - version
+      properties:
+        from:
+          type: string
+          enum:
+            - received
+            - acknowledged
+            - in_progress
+            - resolved
+            - dismissed
+        to:
+          type: string
+          enum:
+            - received
+            - acknowledged
+            - in_progress
+            - resolved
+            - dismissed
+        changedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    Incident:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - messageId
+        - category
+        - priority
+        - status
+        - version
+        - createdAt
+        - receivedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        category:
+          type: string
+          enum:
+            - medical
+            - evacuation
+            - supplies
+            - other
+        priority:
+          type: string
+          enum:
+            - normal
+            - urgent
+        status:
+          type: string
+          enum:
+            - received
+            - acknowledged
+            - in_progress
+            - resolved
+            - dismissed
+        version:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        createdAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          maxLength: 500
+        location:
+          $ref: '#/components/schemas/Location'
+        reportedHops:
+          type: integer
+          minimum: 0
+          maximum: 8
+    IncidentDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - incident
+        - history
+      properties:
+        incident:
+          $ref: '#/components/schemas/Incident'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusEvent'
+    IncidentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+          maxItems: 100
+        nextCursor:
+          type: string
+          maxLength: 512
+    Summary:
+      type: object
+      additionalProperties: false
+      required:
+        - received
+        - acknowledged
+        - inProgress
+        - resolved
+        - dismissed
+      properties:
+        received:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        acknowledged:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        inProgress:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        resolved:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        dismissed:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+    StatusWrite:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - expectedVersion
+      properties:
+        status:
+          type: string
+          enum:
+            - acknowledged
+            - in_progress
+            - resolved
+            - dismissed
+        expectedVersion:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    OriginStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - messageId
+        - status
+        - version
+        - receipt
+      properties:
+        messageId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - received
+            - acknowledged
+            - in_progress
+            - resolved
+            - dismissed
+        version:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        receipt:
+          $ref: '#/components/schemas/Receipt'
+    Operator:
+      type: object
+      additionalProperties: false
+      required:
+        - userId
+        - realmId
+        - role
+        - csrfToken
+      properties:
+        userId:
+          type: string
+          format: uuid
+        realmId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+            - viewer
+            - operator
+            - admin
+        csrfToken:
+          type: string
+          maxLength: 256
+    Health:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - live
+            - ready

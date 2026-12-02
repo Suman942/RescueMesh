@@ -1,0 +1,21 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="RescueMesh SDK architecture", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="The SDK transports opaque payloads."];
+  a [label="Public Kotlin API\nSession, submit, observe, receipt"];
+  b [label="Session manager\nStable peer identity"];
+  c [label="Relay engine\nDedup, leases, retries"];
+  d [label="Codec and verifier\nFrame limits, signatures"];
+  e [label="Transport interface"];
+  f [label="Nearby adapter\nP2P_CLUSTER"];
+  g [label="Storage port\nRoom adapter"];
+  a -> b;
+  a -> c;
+  b -> d;
+  b -> e;
+  e -> f;
+  c -> d;
+  c -> g;
+  c -> b [label="Send or receive"];
+}

@@ -1,0 +1,18 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Gateway synchronization", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  a [label="Connectivity hint"];
+  b [label="Claim due outbox items\nup to 25"];
+  c [label="POST /v1/sync\nDevice bearer + envelopes"];
+  d [label="Backend verifies and commits\nby message ID and digest"];
+  e [label="Persist signed receipt\nand queue for relay"];
+  f [label="Retry with same ID\nand capped backoff"];
+  g [label="Quarantine permanent rejection"];
+  a -> b;
+  b -> c;
+  c -> d;
+  d -> e [label="Accepted or duplicate"];
+  c -> f [label="Timeout or transient failure"];
+  d -> g [label="Permanent item failure"];
+}

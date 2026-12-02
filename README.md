@@ -1,0 +1,13 @@
+# RescueMesh
+
+See the [backend setup](backend/README.md) to run the API and PostgreSQL locally.
+
+RescueMesh is an Android-first disaster communication prototype. Nearby phones carry SOS messages across intermittent contacts. A phone with internet access can upload an SOS to a dashboard for authorized exercise operators.
+
+- [Project overview](docs/01-project-overview.md) and [problem statement](docs/02-problem-statement.md)
+- [Functional requirements](docs/03-functional-requirements.md) and [quality targets](docs/04-non-functional-requirements.md)
+- [System architecture](docs/05-system-architecture.md), [mesh protocol](docs/08-mesh-networking-protocol.md) and [data model](docs/11-database-design.md)
+- [API contract](docs/api/openapi.yaml), [security design](docs/13-security-and-privacy.md) and [architecture decisions](docs/adr/README.md)
+- [Roadmap](docs/16-development-roadmap.md), [testing strategy](docs/14-testing-strategy.md), [demo plan](docs/18-competition-demo-plan.md) and [diagram catalog](docs/diagrams/README.md)
+
+The 24-development-day competition MVP uses the Android app as its frontend and synthetic incidents for the exercise. The demo verifies operator actions through the staging API. The web operator dashboard is a follow-on client. Delivery depends on contact opportunities and gateway availability.

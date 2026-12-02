@@ -1,0 +1,18 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Duplicate detection", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="A matching signed receipt tombstone suppresses fresh forwarding."];
+  a [label="Validate frame\nsignature, realm, expiry"];
+  b [label="Look up message ID and digest\nin one transaction"];
+  c [label="Insert and queue forwarding"];
+  d [label="Keep one row and update\nminimum valid hop if lower"];
+  e [label="Reject conflict"];
+  f [label="Commit, then return peer ACK"];
+  a -> b [label="Valid DATA"];
+  b -> c [label="New ID"];
+  b -> d [label="Same digest"];
+  b -> e [label="Different digest"];
+  c -> f;
+  d -> f;
+}

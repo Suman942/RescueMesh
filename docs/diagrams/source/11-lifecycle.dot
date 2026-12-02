@@ -1,0 +1,25 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Emergency message lifecycle", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Expiry stops local propagation. A previously accepted server incident stays in its operator lifecycle."];
+  a [label="Queued on origin"];
+  b [label="Peer received"];
+  c [label="Server accepted / received"];
+  d [label="Operator acknowledged"];
+  e [label="In progress"];
+  f [label="Resolved"];
+  g [label="Dismissed"];
+  h [label="Local relay expired"];
+  a -> b [label="Peer commit"];
+  a -> c [label="Origin has internet"];
+  b -> c [label="Gateway upload"];
+  a -> h [label="TTL"];
+  b -> h [label="TTL"];
+  c -> d;
+  d -> e;
+  e -> f;
+  c -> g;
+  d -> g;
+  e -> g;
+}

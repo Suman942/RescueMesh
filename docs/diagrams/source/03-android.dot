@@ -1,0 +1,19 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Android Clean Architecture", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Arrows show runtime flow. Domain depends on its own interfaces."];
+  a [label="Compose + Material 3\nSOS, peers, history"];
+  b [label="ViewModels\nStateFlow"];
+  c [label="Domain use cases\nRepository interfaces"];
+  d [label="Data adapters\nRepository implementations"];
+  e [label="Room\nShared transaction boundary"];
+  f [label="Mesh SDK\nSession and delivery API"];
+  g [label="Platform adapters\nGPS, WorkManager, Retrofit"];
+  a -> b;
+  b -> c;
+  c -> d [label="Interfaces implemented below"];
+  d -> e;
+  d -> f;
+  d -> g;
+}

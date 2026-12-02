@@ -1,0 +1,22 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Device discovery and connection", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  a [label="User activates session"];
+  b [label="Permissions and radios ready?"];
+  c [label="Show recovery action"];
+  d [label="Advertise and discover\nexercise service ID"];
+  e [label="Connect candidate\nNearby endpoint ID"];
+  f [label="Exchange credential and\nsigned nonce transcript"];
+  g [label="Authenticated?"];
+  h [label="Keep one session per device ID"];
+  i [label="Disconnect and back off"];
+  a -> b;
+  b -> c [label="No"];
+  b -> d [label="Yes"];
+  d -> e;
+  e -> f;
+  f -> g;
+  g -> h [label="Yes"];
+  g -> i [label="No"];
+}

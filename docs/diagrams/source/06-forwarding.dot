@@ -1,0 +1,13 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Multi-hop message forwarding", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="A and C have no direct session in this topology. Each ACK follows the receiver's commit."];
+  a [label="Phone A\nOrigin, hop 0"];
+  b [label="Phone B\nDurable relay, hop 1"];
+  c [label="Phone C\nDurable copy, hop 2"];
+  d [label="Candidate peer\nSend only within signed limit"];
+  a -> b [label="DATA hop 1"];
+  b -> c [label="DATA hop 2"];
+  c -> d [label="DATA hop 3 if eligible"];
+}

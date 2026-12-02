@@ -1,0 +1,23 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Failure handling and retry", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Peer and gateway work use independent leases and evidence."];
+  a [label="Due item claimed with lease"];
+  b [label="Attempt peer send or HTTPS upload"];
+  c [label="Classify outcome"];
+  d [label="Commit evidence and complete work"];
+  e [label="Schedule jittered retry\nor await fresh contact"];
+  f [label="Reject or quarantine invalid item"];
+  g [label="Expire and prune payload"];
+  h [label="Recover unused claim\non restart or lease expiry"];
+  a -> b;
+  b -> c;
+  c -> d [label="Durable ACK or signed receipt"];
+  c -> e [label="Transient failure"];
+  c -> f [label="Permanent failure"];
+  e -> a [label="Due and valid"];
+  e -> g [label="Expired"];
+  a -> h [label="Worker dies"];
+  h -> a [label="Valid and due"];
+}

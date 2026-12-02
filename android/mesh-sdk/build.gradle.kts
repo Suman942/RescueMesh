@@ -18,4 +18,6 @@ kotlin { jvmToolchain(17) }
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.android.gms:play-services-nearby:18.7.0")
+    implementation("com.squareup.moshi:moshi:1.15.2")
+    testImplementation("junit:junit:4.13.2")
 }

@@ -1,10 +1,11 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
 import os
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
@@ -22,7 +23,7 @@ from rescuemesh.main import app
 from rescuemesh.models import devices
 from rescuemesh.operator_auth import LOGIN_COOKIE, SESSION_COOKIE, OperatorSession
 from rescuemesh.operator_models import login_states, operator_sessions, operators, users
-from rescuemesh.sos_models import incidents, relay_records, status_history
+from rescuemesh.sos_models import audit_logs, incidents, relay_records, status_history
 
 
 @pytest.fixture
@@ -337,3 +338,57 @@ def test_incident_cursor_is_stable_and_bound_to_filters_and_realm(operator_api):
     other = login_request(client, settings, codes, other_subject)
     assert client.get("/auth/callback", params=other).status_code == 302
     assert client.get("/v1/incidents", params={**filters, "cursor": first_cursor}).status_code == 400
+
+
+def test_operator_status_updates_are_scoped_versioned_and_audited(operator_api):
+    client, db, settings, codes = operator_api
+    user_id, realm, subject = provision(db, settings["ISSUER"])
+    _, other_realm, _ = provision(db, settings["ISSUER"])
+    now = datetime.now(UTC)
+    incident_id, = seed_incidents(db, realm, now, records=[("medical", "urgent", "received", None)])
+    foreign_id, = seed_incidents(db, other_realm, now, records=[("medical", "urgent", "received", None)])
+    path = f"/v1/incidents/{incident_id}/status"
+    ack = {"status": "acknowledged", "expectedVersion": 1}
+    assert client.patch(path, json=ack).status_code == 401
+    params = login_request(client, settings, codes, subject)
+    assert client.get("/auth/callback", params=params).status_code == 302
+    csrf = client.get("/v1/operators/me").json()["csrfToken"]
+    headers = {"X-CSRF-Token": csrf}
+    assert client.patch(path, json=ack).status_code == 403
+    assert client.patch(path, json=ack, headers={"X-CSRF-Token": "a" * 64}).status_code == 403
+    assert client.patch(f"/v1/incidents/{foreign_id}/status", json=ack, headers=headers).status_code == 404
+    assert client.patch(path, json={"status": "resolved", "expectedVersion": 1}, headers=headers).status_code == 422
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: client.patch(path, json=ack, headers=headers), range(2)))
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    accepted = next(response for response in responses if response.status_code == 200)
+    changed = accepted.json()
+    assert changed["incident"]["status"] == "acknowledged"
+    assert changed["incident"]["version"] == 2
+    assert [(event.get("from"), event["to"], event["version"]) for event in changed["history"]] == [
+        (None, "received", 1), ("received", "acknowledged", 2),
+    ]
+    assert client.get(f"/v1/incidents/{incident_id}").json() == changed
+
+    with db.begin() as conn:
+        history = conn.execute(select(status_history).where(
+            status_history.c.incident_id == UUID(incident_id)
+        ).order_by(status_history.c.version)).mappings().all()
+        audits = conn.execute(select(audit_logs).where(
+            audit_logs.c.target_id == UUID(incident_id)
+        )).mappings().all()
+        assert [event["actor_user_id"] for event in history] == [None, user_id]
+        assert len(audits) == 1
+        assert audits[0]["actor_id"] == user_id
+        assert audits[0]["realm_id"] == realm
+        assert audits[0]["action"] == "incident_status_update"
+        conn.execute(update(operators).where(operators.c.user_id == user_id).values(role="viewer"))
+    work = {"status": "in_progress", "expectedVersion": 2}
+    assert client.patch(path, json=work, headers=headers).status_code == 403
+    with db.begin() as conn:
+        conn.execute(update(operators).where(operators.c.user_id == user_id).values(role="admin"))
+    assert client.patch(path, json=work, headers=headers).status_code == 200
+    resolved = client.patch(path, json={"status": "resolved", "expectedVersion": 3}, headers=headers)
+    assert resolved.json()["incident"]["status"] == "resolved"
+    assert client.patch(path, json={"status": "dismissed", "expectedVersion": 4}, headers=headers).status_code == 422

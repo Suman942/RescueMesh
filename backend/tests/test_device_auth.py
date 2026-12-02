@@ -307,3 +307,32 @@ def test_sos_checks_auth_and_batch_items_independently(device_api):
     ]
     assert results[3]["receipt"] == results[5]["receipt"]
     assert client.post("/v1/sos", json=conflicting, headers=gateway).status_code == 409
+
+
+def test_origin_status_requires_message_ownership(device_api):
+    client, db, _, _ = device_api
+    key, origin, origin_headers = enrolled_device(client, db)
+    _, _, relay_headers = enrolled_device(client, db, origin["realmId"])
+    _, _, foreign_headers = enrolled_device(client, db)
+    envelope = sos_envelope(key, origin)
+    upload = client.post("/v1/sos", json=envelope, headers=relay_headers)
+    assert upload.status_code == 200
+    path = f"/v1/devices/me/sos/{envelope['messageId']}"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=relay_headers).status_code == 404
+    assert client.get(path, headers=foreign_headers).status_code == 404
+
+    status = client.get(path, headers=origin_headers)
+    assert status.status_code == 200
+    assert status.headers["Cache-Control"] == "no-store"
+    assert status.json() == {
+        "messageId": envelope["messageId"], "status": "received", "version": 1, "receipt": upload.json(),
+    }
+    with db.begin() as conn:
+        conn.execute(update(incidents).where(
+            incidents.c.message_id == UUID(envelope["messageId"]),
+        ).values(status="acknowledged", version=2))
+    updated = client.get(path, headers=origin_headers)
+    assert updated.json() == {
+        "messageId": envelope["messageId"], "status": "acknowledged", "version": 2, "receipt": upload.json(),
+    }

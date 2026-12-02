@@ -6,25 +6,31 @@ import hmac
 import json
 import math
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import RowMapping, func, select, tuple_
+from sqlalchemy import Connection, RowMapping, func, insert, select, tuple_, update
 
-from rescuemesh.device_auth import Database, DeviceAuthError
+from rescuemesh.device_auth import Database, DeviceAuthError, Input
 from rescuemesh.device_credentials import base64url
 from rescuemesh.operator_auth import CurrentOperator, Oidc
-from rescuemesh.sos import Location
-from rescuemesh.sos_models import incidents, relay_records, status_history
+from rescuemesh.models import devices
+from rescuemesh.sos import Gateway, Location, Receipt, verify_gateway
+from rescuemesh.sos_models import audit_logs, incidents, relay_records, status_history
 
 
-router = APIRouter(prefix="/v1/incidents")
+router = APIRouter(prefix="/v1")
 Category = Literal["medical", "evacuation", "supplies", "other"]
 Priority = Literal["normal", "urgent"]
 IncidentStatus = Literal["received", "acknowledged", "in_progress", "resolved", "dismissed"]
 CONDITIONAL_RESPONSES = {304: {"description": "Not modified"}}
+STATUS_TRANSITIONS = {
+    "received": {"acknowledged", "dismissed"},
+    "acknowledged": {"in_progress", "dismissed"},
+    "in_progress": {"resolved", "dismissed"},
+}
 
 
 class IncidentFilters(BaseModel):
@@ -64,6 +70,18 @@ class StatusEvent(BaseModel):
 class IncidentDetail(BaseModel):
     incident: Incident
     history: list[StatusEvent]
+
+
+class StatusWrite(Input):
+    status: Literal["acknowledged", "in_progress", "resolved", "dismissed"]
+    expectedVersion: Annotated[int, Field(strict=True, ge=1, le=2147483647)]
+
+
+class OriginStatus(BaseModel):
+    messageId: UUID
+    status: IncidentStatus
+    version: int
+    receipt: Receipt
 
 
 class IncidentPage(BaseModel):
@@ -186,7 +204,7 @@ def conditional_response(model: BaseModel, scope: dict, if_none_match: str | Non
 IfNoneMatch = Annotated[str | None, Header(alias="If-None-Match", max_length=256)]
 
 
-@router.get("", operation_id="listIncidents", response_model=IncidentPage, responses=CONDITIONAL_RESPONSES)
+@router.get("/incidents", operation_id="listIncidents", response_model=IncidentPage, responses=CONDITIONAL_RESPONSES)
 def list_incidents(
     filters: Annotated[ListFilters, Query()], operator: CurrentOperator, db: Database, oidc: Oidc,
     if_none_match: IfNoneMatch = None,
@@ -213,7 +231,7 @@ def list_incidents(
     )
 
 
-@router.get("/summary", operation_id="getIncidentSummary", response_model=Summary, responses=CONDITIONAL_RESPONSES)
+@router.get("/incidents/summary", operation_id="getIncidentSummary", response_model=Summary, responses=CONDITIONAL_RESPONSES)
 def incident_summary(
     filters: Annotated[IncidentFilters, Query()], operator: CurrentOperator, db: Database,
     if_none_match: IfNoneMatch = None,
@@ -226,22 +244,89 @@ def incident_summary(
     return conditional_response(Summary(**counts), {"resource": "summary", **scope}, if_none_match)
 
 
-@router.get("/{incidentId}", operation_id="getIncident", response_model_exclude_none=True)
-def incident_detail(incidentId: UUID, operator: CurrentOperator, db: Database, response: Response) -> IncidentDetail:
-    with db.connect() as conn:
-        row = conn.execute(incident_query(include_note=True).where(
-            incidents.c.id == incidentId, incidents.c.realm_id == operator.realm_id,
-        )).mappings().one_or_none()
-        if row is None:
-            raise DeviceAuthError(404, "incident_not_found", "Incident not found.")
-        history = conn.execute(select(status_history).where(
-            status_history.c.incident_id == incidentId, status_history.c.version <= row["version"],
-        ).order_by(status_history.c.version)).mappings().all()
-    response.headers["Cache-Control"] = "no-store"
+def not_found() -> DeviceAuthError:
+    return DeviceAuthError(404, "incident_not_found", "Incident not found.")
+
+
+def read_incident_detail(conn: Connection, incident_id: UUID, realm_id: UUID) -> IncidentDetail:
+    row = conn.execute(incident_query(include_note=True).where(
+        incidents.c.id == incident_id, incidents.c.realm_id == realm_id,
+    )).mappings().one_or_none()
+    if row is None:
+        raise not_found()
+    history = conn.execute(select(status_history).where(
+        status_history.c.incident_id == incident_id, status_history.c.version <= row["version"],
+    ).order_by(status_history.c.version)).mappings().all()
     return IncidentDetail(
         incident=incident_response(row),
         history=[StatusEvent(
             from_status=event["from_status"], to=event["to_status"],
             changedAt=event["changed_at"], version=event["version"],
         ) for event in history],
+    )
+
+
+@router.get("/incidents/{incidentId}", operation_id="getIncident", response_model_exclude_none=True)
+def incident_detail(incidentId: UUID, operator: CurrentOperator, db: Database, response: Response) -> IncidentDetail:
+    response.headers["Cache-Control"] = "no-store"
+    with db.connect() as conn:
+        return read_incident_detail(conn, incidentId, operator.realm_id)
+
+
+@router.patch(
+    "/incidents/{incidentId}/status", operation_id="updateIncidentStatus", response_model_exclude_none=True,
+)
+def update_incident_status(
+    incidentId: UUID, body: StatusWrite, operator: CurrentOperator, db: Database, response: Response,
+    csrf: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> IncidentDetail:
+    operator.require_write(csrf)
+    response.headers["Cache-Control"] = "no-store"
+    scope = (incidents.c.id == incidentId, incidents.c.realm_id == operator.realm_id)
+    with db.begin() as conn:
+        incident = conn.execute(
+            select(incidents.c.status, incidents.c.version).where(*scope).with_for_update()
+        ).mappings().one_or_none()
+        if incident is None:
+            raise not_found()
+        if incident["version"] != body.expectedVersion:
+            raise DeviceAuthError(409, "stale_incident_version", "Refresh the incident before updating it.")
+        previous = incident["status"]
+        if body.status not in STATUS_TRANSITIONS.get(previous, ()):
+            raise DeviceAuthError(422, "invalid_status_transition", "This incident status change is not allowed.")
+
+        changed_at = datetime.now(UTC)
+        version = incident["version"] + 1
+        conn.execute(update(incidents).where(*scope).values(status=body.status, version=version))
+        conn.execute(insert(status_history).values(
+            id=uuid4(), incident_id=incidentId, actor_user_id=operator.user_id,
+            from_status=previous, to_status=body.status, version=version, changed_at=changed_at,
+        ))
+        conn.execute(insert(audit_logs).values(
+            id=uuid4(), realm_id=operator.realm_id, actor_kind="operator", actor_id=operator.user_id,
+            action="incident_status_update", target_id=incidentId, outcome="accepted", created_at=changed_at,
+        ))
+        return read_incident_detail(conn, incidentId, operator.realm_id)
+
+
+@router.get("/devices/me/sos/{messageId}", operation_id="getOriginStatus")
+def origin_status(messageId: UUID, gateway: Gateway, db: Database, response: Response) -> OriginStatus:
+    device_id, realm_id, _ = gateway
+    with db.begin() as conn:
+        device = conn.execute(
+            select(devices).where(devices.c.id == device_id).with_for_update(read=True)
+        ).mappings().one_or_none()
+        verify_gateway(device, gateway, datetime.now(UTC))
+        incident = conn.execute(select(
+            incidents.c.status, incidents.c.version, incidents.c.signed_receipt,
+        ).where(
+            incidents.c.message_id == messageId, incidents.c.realm_id == realm_id,
+            incidents.c.origin_device_id == device_id,
+        )).mappings().one_or_none()
+    if incident is None:
+        raise not_found()
+    response.headers["Cache-Control"] = "no-store"
+    return OriginStatus(
+        messageId=messageId, status=incident["status"], version=incident["version"],
+        receipt=Receipt(**incident["signed_receipt"]),
     )

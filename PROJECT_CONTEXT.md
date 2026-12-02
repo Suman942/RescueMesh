@@ -14,7 +14,7 @@ RescueMesh is an offline-first emergency communication prototype for the Build w
 
 ## Progress
 
-The design package is in `docs/`, with 17 diagrams available as editable DOT, SVG, and PNG. The initial OpenAPI specification passed validation for 15 paths. The backend implements health checks, device authentication, SOS ingestion, operator sign-in, and realm-scoped incident reads.
+The design package is in `docs/`, with 17 diagrams available as editable DOT, SVG, and PNG. The initial OpenAPI specification passed validation for 15 paths. The backend implements health checks, device authentication, SOS ingestion, operator sign-in, and incident reads and status updates.
 
 **Backend phase B1 is complete.** The `backend/` directory contains FastAPI, SQLAlchemy, Psycopg, Alembic, a Docker Compose development stack, and a pytest health check. Migration `0001` creates the device identity table. Compose is configured to apply the migration before starting the API.
 
@@ -32,11 +32,15 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 
 **Backend phase B5 is implemented locally.** Incident list, summary, and detail reads use the signed-in operator's realm. The API supports category, priority, status, received-time, and map-bounds filters, signed cursor pagination, and private conditional responses for list and summary polling. Cross-realm incident IDs return 404. No new database migration is required.
 
+**Backend phase B6 is implemented locally.** Operators can acknowledge incidents and advance their status within their exercise realm. Each authorized change checks the incident version and commits the status, actor-linked history, and audit record together. The originating device can retrieve its own SOS status and original signed server receipt. Migration `0005` adds the status history actor reference.
+
+**Android direct transport is implemented in `android/`.** The `:mesh-sdk` library exposes Nearby Connections `P2P_CLUSTER` session state, peer discovery, matching-code confirmation, and byte transfer. The `:transport-demo` app provides controls to validate those functions independently of the backend. ADB did not detect physical phones, so the offline radio checkpoint remains open.
+
 ## Next implementation phase
 
-**B6 · Incident status updates.** Enforce the operator role, realm, CSRF token, allowed transitions, and expected version. Record status history and audit metadata atomically. The Android sender's origin-status endpoint is also needed before the acknowledgement demo.
+**Mesh SDK · Two-phone offline checkpoint.** Install the demo on two physical phones and verify discovery, connection, bidirectional payload exchange, and reconnection without internet. After the checkpoint, implement the versioned envelope and three-phone forwarding. The backend still needs staging HTTPS and real identity-provider verification before the competition rehearsal.
 
-Android and mesh SDK implementation are still pending. The first device checkpoints are bidirectional offline communication on two phones, a three-phone relay with no direct sender-to-receiver link, and delayed forwarding after a relay restart.
+The Android SOS app, three-phone relay, and delayed forwarding after a relay restart remain pending.
 
 ## Project references
 
@@ -44,3 +48,4 @@ Android and mesh SDK implementation are still pending. The first device checkpoi
 - [Backend setup](backend/README.md) and [backend architecture](docs/09-backend-architecture.md)
 - [API contract](docs/api/openapi.yaml) and [security design](docs/13-security-and-privacy.md)
 - [Mesh protocol](docs/08-mesh-networking-protocol.md) and [competition demo](docs/18-competition-demo-plan.md)
+- [Android transport demo](android/README.md)

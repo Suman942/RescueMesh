@@ -54,6 +54,7 @@ status_history = Table(
     metadata,
     Column("id", Uuid, primary_key=True),
     Column("incident_id", Uuid, ForeignKey("emergency_requests.id", ondelete="CASCADE"), nullable=False),
+    Column("actor_user_id", Uuid, ForeignKey("users.id", name="fk_status_history_actor_user")),
     Column("from_status", String(16)),
     Column("to_status", String(16), nullable=False),
     Column("version", Integer, nullable=False),

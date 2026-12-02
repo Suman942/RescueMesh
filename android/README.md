@@ -1,0 +1,25 @@
+# RescueMesh Android transport test
+
+The Android project contains `:mesh-sdk`, a direct-peer transport library, and `:transport-demo`, a small foreground test app for the first two-phone feasibility check. The demo uses synthetic messages and works independently of the backend.
+
+## Build
+
+Use JDK 17 and install Android SDK Platform 35. From this directory, run:
+
+```powershell
+.\gradlew.bat :transport-demo:assembleDebug
+```
+
+The APK is at `transport-demo/build/outputs/apk/debug/transport-demo-debug.apk`. Open the `android` directory as the Gradle project when using Android Studio.
+
+## Two-phone test
+
+1. Install the debug APK on two Android 10+ phones with Google Play services. Label them A and B in the app.
+2. Turn off mobile data and disconnect from Wi-Fi networks on both phones. Keep Bluetooth and Wi-Fi radios enabled for nearby links. On API levels that require it, leave system location enabled for discovery.
+3. Start both sessions and grant the requested permissions. On A, select B to connect. Compare the verification code on both phones and confirm on each.
+4. Send a different test message from each phone. Verify each message in the receiving phone's log. The sender's transfer-completed message records transport completion.
+5. Disconnect and reconnect, then repeat the exchange. Stop both sessions and check that the peer list clears. Deny a permission once and verify that the app points to permission recovery.
+
+Record phone models, Android versions, radio state, and any Nearby error codes. A build or emulator run leaves the physical-device checkpoint open.
+
+The transport uses Nearby Connections `P2P_CLUSTER` and supports byte payloads up to 1 KiB in this demo. Peer IDs are temporary. The demo closes the session when it leaves the foreground. Durable acknowledgements, authenticated RescueMesh envelopes, multi-hop forwarding, and the mobile SOS screens follow in later phases. [Nearby permissions and setup](https://developers.google.com/nearby/connections/android/get-started) · [Nearby connection authentication](https://developers.google.com/nearby/connections/android/manage-connections)

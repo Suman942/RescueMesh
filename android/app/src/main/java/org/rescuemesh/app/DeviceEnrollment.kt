@@ -26,6 +26,17 @@ internal class DeviceEnrollment(context: Context) {
         EnrollmentStatus.Enrolled(stored.getString("baseUrl"), stored.getString("certExpiresAt"))
     }
 
+    suspend fun sealForOutbox(sos: TestSos): ByteArray? = withContext(Dispatchers.IO) {
+        val stored = preferences.getString(REGISTRATION, null) ?: return@withContext null
+        val registration = JSONObject(stored)
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val publicKey = publicKeyJwk(keyStore)
+        require(DeviceProof.keyId(publicKey.getString("x"), publicKey.getString("y")) ==
+            registration.getString("keyId"))
+        val key = keyStore.getKey(KEY_ALIAS, null) as java.security.PrivateKey
+        SosEnvelopeSealer.seal(sos, registration, key)
+    }
+
     suspend fun enroll(baseUrl: String, invitation: String): EnrollmentStatus.Enrolled = withContext(Dispatchers.IO) {
         val base = validatedBase(baseUrl)
         require(invitation.length in 1..128)
@@ -46,32 +57,16 @@ internal class DeviceEnrollment(context: Context) {
                 generateKeyPair()
             }
         }
-        val key = keyStore.getCertificate(KEY_ALIAS).publicKey as ECPublicKey
-        val x = DeviceProof.base64Url(DeviceProof.coordinate(key.w.affineX))
-        val y = DeviceProof.base64Url(DeviceProof.coordinate(key.w.affineY))
-        val jwk = JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y)
-        val keyId = DeviceProof.keyId(x, y)
-        val challenge = post(base, "/v1/device-auth/challenges", JSONObject()
+        val jwk = publicKeyJwk(keyStore)
+        val keyId = DeviceProof.keyId(jwk.getString("x"), jwk.getString("y"))
+        val challenge = request(base, "/v1/device-auth/challenges", 201, JSONObject()
             .put("purpose", "enroll").put("deviceId", deviceId).put("publicKeyJwk", jwk)
             .put("invite", invitation))
-        val challengeId = UUID.fromString(challenge.getString("challengeId")).toString()
         val realmId = UUID.fromString(challenge.getString("realmId")).toString()
-        val nonce = challenge.getString("nonce")
-        require(BASE64_COORDINATE.matches(nonce))
-        val claims = JSONObject().put("aud", "rescuemesh-device-proof").put("sub", deviceId)
-            .put("purpose", "enroll").put("realmId", realmId).put("keyId", keyId)
-            .put("challengeId", challengeId).put("nonce", nonce)
-        val signingInput = DeviceProof.base64Url("""{"alg":"ES256"}""".toByteArray()) +
-            "." + DeviceProof.base64Url(claims.toString().toByteArray())
-        val signature = Signature.getInstance("SHA256withECDSA").run {
-            initSign(keyStore.getKey(KEY_ALIAS, null) as java.security.PrivateKey)
-            update(signingInput.toByteArray())
-            DeviceProof.base64Url(DeviceProof.joseSignature(sign()))
-        }
+        val proof = signChallenge(keyStore, challenge, deviceId, realmId, keyId, "enroll")
         // Keep the identity tied to this server once a registration may have committed.
         check(preferences.edit().putString(BASE_URL, base).commit())
-        val registered = post(base, "/v1/devices", JSONObject().put("deviceId", deviceId)
-            .put("challengeId", challengeId).put("proofJws", "$signingInput.$signature"))
+        val registered = request(base, "/v1/devices", 201, proof)
         require(registered.getString("deviceId") == deviceId && registered.getString("realmId") == realmId)
         require(registered.getString("keyId") == keyId)
         require(registered.getString("deviceCertificate").length in 1..4096)
@@ -88,6 +83,63 @@ internal class DeviceEnrollment(context: Context) {
         EnrollmentStatus.Enrolled(base, expiration)
     }
 
+    suspend fun fetchIncidentStatus(id: UUID): OriginIncidentStatus = withContext(Dispatchers.IO) {
+        val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
+        val base = validatedBase(registration.getString("baseUrl"))
+        val deviceId = registration.getString("deviceId")
+        val realmId = registration.getString("realmId")
+        val keyId = registration.getString("keyId")
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val jwk = publicKeyJwk(keyStore)
+        require(DeviceProof.keyId(jwk.getString("x"), jwk.getString("y")) == keyId)
+        val challenge = request(base, "/v1/device-auth/challenges", 201, JSONObject()
+            .put("purpose", "token").put("deviceId", deviceId).put("publicKeyJwk", jwk))
+        val proof = signChallenge(keyStore, challenge, deviceId, realmId, keyId, "token")
+        val token = request(base, "/v1/device-auth/tokens", 200, proof)
+        require(token.getString("tokenType") == "Bearer")
+        val bearer = token.getString("accessToken")
+        require(bearer.length in 1..4096 && COMPACT_TOKEN.matches(bearer))
+        val response = request(base, "/v1/devices/me/sos/$id", 200, bearer = bearer)
+        require(response.getString("messageId") == id.toString())
+        val phase = OriginIncidentPhase.entries.single { it.wireValue == response.getString("status") }
+        val version = response.getInt("version")
+        require(version >= 1)
+        OriginIncidentStatus(id, phase, version)
+    }
+
+    private fun publicKeyJwk(keyStore: KeyStore): JSONObject {
+        val key = checkNotNull(keyStore.getCertificate(KEY_ALIAS)).publicKey as ECPublicKey
+        val x = DeviceProof.base64Url(DeviceProof.coordinate(key.w.affineX))
+        val y = DeviceProof.base64Url(DeviceProof.coordinate(key.w.affineY))
+        return JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y)
+    }
+
+    private fun signChallenge(
+        keyStore: KeyStore,
+        challenge: JSONObject,
+        deviceId: String,
+        realmId: String,
+        keyId: String,
+        purpose: String,
+    ): JSONObject {
+        val challengeId = UUID.fromString(challenge.getString("challengeId")).toString()
+        require(challenge.getString("realmId") == realmId)
+        val nonce = challenge.getString("nonce")
+        require(BASE64_COORDINATE.matches(nonce))
+        val claims = JSONObject().put("aud", "rescuemesh-device-proof").put("sub", deviceId)
+            .put("purpose", purpose).put("realmId", realmId).put("keyId", keyId)
+            .put("challengeId", challengeId).put("nonce", nonce)
+        val signingInput = DeviceProof.base64Url("""{"alg":"ES256"}""".toByteArray()) +
+            "." + DeviceProof.base64Url(claims.toString().toByteArray())
+        val signature = Signature.getInstance("SHA256withECDSA").run {
+            initSign(keyStore.getKey(KEY_ALIAS, null) as java.security.PrivateKey)
+            update(signingInput.toByteArray())
+            DeviceProof.base64Url(DeviceProof.joseSignature(sign()))
+        }
+        return JSONObject().put("deviceId", deviceId)
+            .put("challengeId", challengeId).put("proofJws", "$signingInput.$signature")
+    }
+
     private fun validatedBase(value: String): String {
         val uri = URI(value)
         require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null && uri.userInfo == null &&
@@ -97,21 +149,31 @@ internal class DeviceEnrollment(context: Context) {
             .toASCIIString()
     }
 
-    private fun post(base: String, path: String, body: JSONObject): JSONObject {
+    private fun request(
+        base: String,
+        path: String,
+        expectedStatus: Int,
+        body: JSONObject? = null,
+        bearer: String? = null,
+    ): JSONObject {
         val connection = URI(base + path).toURL().openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects = false
-            connection.requestMethod = "POST"
+            connection.requestMethod = if (body == null) "GET" else "POST"
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
+            connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
-            val bytes = body.toString().toByteArray()
-            connection.setFixedLengthStreamingMode(bytes.size)
-            connection.outputStream.use { it.write(bytes) }
+            if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                val bytes = body.toString().toByteArray()
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
+            }
             val status = connection.responseCode
-            if (status != 201) throw EnrollmentHttpException(status)
+            if (status != expectedStatus) throw EnrollmentHttpException(status)
             val response = connection.inputStream.use { input ->
                 val response = ByteArrayOutputStream()
                 val buffer = ByteArray(4096)
@@ -135,6 +197,7 @@ internal class DeviceEnrollment(context: Context) {
         const val REGISTRATION = "registration"
         const val BASE_URL = "base_url"
         val BASE64_COORDINATE = Regex("[A-Za-z0-9_-]{43}")
+        val COMPACT_TOKEN = Regex("[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+")
     }
 }
 

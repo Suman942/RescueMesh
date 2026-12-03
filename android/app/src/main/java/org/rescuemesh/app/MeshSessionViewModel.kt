@@ -76,13 +76,18 @@ internal class MeshSessionViewModel(
 
     fun disconnect(peerId: String) = transport.disconnect(peerId)
 
-    fun sendDemo(peerId: String) {
+    fun sendDemo(peerId: String, category: SosCategory) {
         val peer = state.value.peers.firstOrNull { it.id == peerId && it.phase == PeerPhase.CONNECTED } ?: return
-        val pending = pendingDemo?.takeIf { it.peerId == peerId }
-            ?: PendingDemo(peerId, DemoSosFrame(UUID.randomUUID(), acknowledgement = false))
+        val pending = pendingDemo?.takeIf { it.peerId == peerId && it.frame.category == category }
+            ?: PendingDemo(peerId, DemoSosFrame(UUID.randomUUID(), acknowledgement = false, category = category))
         pendingDemo = pending
         mutableDelivery.value = DrillDelivery(peerId, peer.displayName, DrillSendPhase.WAITING)
         transport.send(peerId, pending.frame.encode())
+    }
+
+    fun retryDemo(peerId: String) {
+        val pending = pendingDemo?.takeIf { it.peerId == peerId } ?: return
+        sendDemo(peerId, pending.frame.category)
     }
 
     private suspend fun receiveDemo(peerId: String, bytes: ByteArray) {
@@ -90,7 +95,7 @@ internal class MeshSessionViewModel(
         val frame = DemoSosFrame.decode(bytes) ?: return
         if (frame.acknowledgement) {
             val pending = pendingDemo
-            if (pending?.peerId == peerId && pending.frame.id == frame.id) {
+            if (pending?.peerId == peerId && pending.frame.copy(acknowledgement = true) == frame) {
                 pendingDemo = null
                 mutableDelivery.value = mutableDelivery.value?.copy(phase = DrillSendPhase.SAVED_BY_PEER)
             }

@@ -26,6 +26,7 @@ data class TestSos(
     val note: String,
     val createdAt: Instant,
     val location: SosLocation? = null,
+    val queuedForMesh: Boolean = false,
 )
 
 data class RescueUiState(

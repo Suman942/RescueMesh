@@ -54,7 +54,9 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 
 **M5 drill delivery display.** History shows local saves. The Mesh tab displays outgoing receipt confirmation independently of incoming saves. A completed radio transfer leaves outgoing receipt unconfirmed until a matching durable ACK arrives. Server acceptance is unavailable for the drill. Durable outbox status and verified server acceptance still depend on M3 and M4.
 
-**Later Android phases.** M6 covers recovery and TalkBack. M7 displays operator acknowledgement. Finish with a three-phone end-to-end exercise using synthetic data. Staging HTTPS and real identity-provider verification are still pending.
+**M6 recovery and accessibility.** The Android UI offers permission retries and settings shortcuts, GPS recovery, explicit SOS save retry, and reconnect or retry actions for an unconfirmed drill. The README includes offline TalkBack and device recovery checks. Physical checks and pending-upload recovery remain open. Upload recovery depends on the M4 sync path.
+
+**M7 staging status lookup.** An enrolled Android device can request a short-lived device token and use the origin status endpoint to look up its own staged incident by message ID. The panel preserves the last known result during a failed refresh. Automatic refresh on reconnect and status integration with SOS History depend on M4 sync. Live staging and the three-phone end-to-end exercise remain open.
 
 ## Project references
 

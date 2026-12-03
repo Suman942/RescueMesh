@@ -78,9 +78,10 @@ class MeshSessionViewModelTest {
         val transport = FakeTransport()
         transport.markConnected()
         val committed = CompletableDeferred<Boolean>()
-        val frame = DemoSosFrame(UUID.randomUUID(), acknowledgement = false)
+        val frame = DemoSosFrame(UUID.randomUUID(), acknowledgement = false, category = SosCategory.EVACUATION)
         val viewModel = MeshSessionViewModel(transport, "Phone 1234") {
             assertEquals(frame.id, it.id)
+            assertEquals(SosCategory.EVACUATION, it.category)
             assertNull(it.location)
             committed.await()
         }
@@ -103,9 +104,10 @@ class MeshSessionViewModelTest {
         val viewModel = MeshSessionViewModel(transport, "Phone 1234") { false }
         runCurrent()
 
-        viewModel.sendDemo("peer")
-        viewModel.sendDemo("peer")
+        viewModel.sendDemo("peer", SosCategory.SUPPLIES)
+        viewModel.retryDemo("peer")
         val frame = transport.sentFrames.first()
+        assertEquals(SosCategory.SUPPLIES, frame.category)
         assertEquals(listOf(frame, frame), transport.sentFrames)
 
         val ack = frame.copy(acknowledgement = true)
@@ -124,7 +126,7 @@ class MeshSessionViewModelTest {
         val viewModel = MeshSessionViewModel(transport, "Phone 1234") { true }
         runCurrent()
 
-        viewModel.sendDemo("peer")
+        viewModel.sendDemo("peer", SosCategory.MEDICAL)
         transport.events.emit(TransportEvent.Sent("peer"))
         val incoming = DemoSosFrame(UUID.randomUUID(), acknowledgement = false)
         transport.events.emit(TransportEvent.Received("other", incoming.encode()))

@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
             val viewModel: RescueViewModel = viewModel(factory = RescueViewModelFactory)
             val mesh: MeshSessionViewModel = viewModel(factory = MeshSessionViewModelFactory)
             val enrollment: EnrollmentViewModel = viewModel(factory = EnrollmentViewModelFactory)
+            val incident: OriginStatusViewModel = viewModel(factory = OriginStatusViewModelFactory)
             val state by viewModel.state.collectAsStateWithLifecycle()
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
                 viewModel.stopLocationSearch()
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onRemoveLocation = viewModel::removeLocation,
                     onOpenLocationPermissions = ::openAppPermissions,
+                    onOpenDeviceLocation = { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
                     meshContent = {
                         val transportState by mesh.state.collectAsStateWithLifecycle()
                         val feedback by mesh.feedback.collectAsStateWithLifecycle()
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
                             delivery = delivery,
                             receipt = receipt,
                             onSendDemo = mesh::sendDemo,
+                            onRetryDemo = mesh::retryDemo,
                             onStart = {
                                 val missing = NearbyPermissions.missing(this)
                                 if (missing.isEmpty()) mesh.start()
@@ -108,6 +111,13 @@ class MainActivity : ComponentActivity() {
                             enrollmentContent = {
                                 val status by enrollment.status.collectAsStateWithLifecycle()
                                 EnrollmentPanel(status, enrollment::enroll)
+                            },
+                            incidentContent = {
+                                val registration by enrollment.status.collectAsStateWithLifecycle()
+                                if (registration is EnrollmentStatus.Enrolled) {
+                                    val incidentState by incident.state.collectAsStateWithLifecycle()
+                                    OriginStatusPanel(incidentState, incident::refresh)
+                                }
                             },
                         )
                     },
@@ -146,4 +156,11 @@ private val RescueViewModelFactory = viewModelFactory {
 
 private val EnrollmentViewModelFactory = viewModelFactory {
     initializer { EnrollmentViewModel(DeviceEnrollment(checkNotNull(this[APPLICATION_KEY]))) }
+}
+
+private val OriginStatusViewModelFactory = viewModelFactory {
+    initializer {
+        val client = DeviceEnrollment(checkNotNull(this[APPLICATION_KEY]))
+        OriginStatusViewModel(client::fetchIncidentStatus)
+    }
 }

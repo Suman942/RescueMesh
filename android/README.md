@@ -6,15 +6,28 @@ The Android project contains `:app`, the participant UI prototype, `:mesh-sdk`, 
 
 Open the `android` folder in Android Studio, select the `app` run configuration, and run it on an emulator or phone. The SOS form includes category selection, an optional note, optional GPS, and a review dialog. Saving stores a test entry in the phone's Room database. Close and reopen the app, then open History to check persistence. The demo does not transfer SOS messages.
 
-To try GPS, tap **Attach GPS location** and grant precise location while using the app. Use a synthetic fix on the emulator for demos. A phone uses its GPS provider and does not require internet. Review the coordinates, accuracy, and capture time, or remove the fix before saving. The app allows saving without a fix when permission is declined, location is off, or the search times out.
+To try GPS, tap **Attach GPS location** and grant precise location while using the app. On a phone, stay on the SOS screen for up to 30 seconds with a clear view of the sky. Capture uses the GPS provider and works offline. Use a synthetic fix on the emulator for demos. Review the coordinates, accuracy, and capture time, or remove the fix before saving. The app allows saving without a fix when permission is declined, location is off, or the search times out.
 
 The **Mesh** tab can start and stop foreground discovery, list nearby peers, and confirm a direct connection by matching the code on both phones. The session stops when the app goes into the background. The transport demo can exchange raw test bytes.
 
-To check direct SOS receipt, install the participant app on both phones. Disconnect both phones from the internet while leaving Bluetooth and Wi-Fi radios on. Start discovery, connect, and accept the matching code on both phones. Tap **Send drill fixture** on the sender. The receiver stores the fixed synthetic fixture in **History** before acknowledging it. Tap Send again while waiting to retry the same ID for that peer. After acknowledgement, the next send creates a new drill. Restart the receiving app and check that the fixture remains in History. Participant-entered SOS records, notes, and location stay local during this drill.
+To check direct SOS receipt, install the same participant app build on both phones. Disconnect both phones from the internet while leaving Bluetooth and Wi-Fi radios on. Start discovery, connect, and accept the matching code on both phones. In **Mesh**, tap **Send drill fixture** on the connected peer, choose a practice category, and confirm the send. The receiver stores that category in **History** before acknowledging it. Use the retry action in **Drill delivery** to resend the same drill. Restart the receiving app and check that the drill and its category remain in History. Participant-entered SOS records, notes, and location stay local during this drill.
 
 For M4 enrollment, open **Mesh → Staging device enrollment** and enter the trusted staging HTTPS origin and a one-time invitation from its operator. The app generates a signing key in Android Keystore and saves the registration returned by the server. A lost registration response can leave the invitation consumed. Contact the staging operator to reconcile the enrollment before resetting the app. Gateway uploads and signed receipt delivery are still pending.
 
+After enrollment, saving a new test SOS also saves its signed, encrypted envelope in the durable Room outbox. **Queued locally for mesh delivery** appears in History after the transaction completes. Earlier entries and entries saved before enrollment have no envelope. The outbox is ready for relay integration. The current Mesh drill sends its own practice message.
+
 The **Drill delivery** panel shows incoming local saves and outgoing peer confirmations separately. If a connection closes before confirmation, the outgoing receipt stays unconfirmed. Server acceptance is unavailable for this drill.
+
+### M7 staging incident status
+
+On an enrolled origin phone, open **Mesh → Staging incident status**, enter the message ID of an incident already submitted under that device identity, and tap **Refresh incident status**. After an operator acknowledges the incident on staging, refresh again to see **Acknowledged by operator**. Turn off internet access and retry to check that the last known result remains visible. The panel uses the authenticated origin status response. It does not create an incident or validate the signed delivery receipt.
+
+### M6 recovery and TalkBack checks
+
+- With TalkBack enabled and internet disabled, select an SOS category, skip GPS, review the request, save it, and find it in History. Repeat at a larger system font size.
+- Deny precise location, then repeat with device location switched off. Check that the appropriate settings action and GPS retry are available and that saving without GPS still works.
+- Deny Nearby permissions. Check that the Mesh screen explains how to retry or open app settings, and that the SOS tab still works.
+- On two phones, disconnect the target peer during a drill. Check that the receipt stays unconfirmed and reconnect or retry when the same peer is available. Check that TalkBack announces the delivery change.
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:lintDebug :app:testDebugUnitTest

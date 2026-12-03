@@ -80,6 +80,7 @@ fun RescueScreen(
     onAttachLocation: () -> Unit,
     onRemoveLocation: () -> Unit,
     onOpenLocationPermissions: () -> Unit,
+    onOpenDeviceLocation: () -> Unit,
     meshContent: @Composable () -> Unit = {},
 ) {
     BackHandler(enabled = state.tab != RescueTab.SOS && !state.reviewOpen) { onTab(RescueTab.SOS) }
@@ -132,7 +133,10 @@ fun RescueScreen(
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
             when (state.tab) {
                 RescueTab.SOS ->
-                    SosContent(state, onCategory, onNote, onAttachLocation, onRemoveLocation, onOpenLocationPermissions)
+                    SosContent(
+                        state, onCategory, onNote, onAttachLocation, onRemoveLocation,
+                        onOpenLocationPermissions, onOpenDeviceLocation,
+                    )
                 RescueTab.HISTORY ->
                     HistoryContent(state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) })
                 RescueTab.MESH -> meshContent()
@@ -164,7 +168,15 @@ fun RescueScreen(
             },
             confirmButton = {
                 Button(onClick = onSave, enabled = !state.saving) {
-                    Text(stringResource(if (state.saving) R.string.saving_sos else R.string.save_sos))
+                    val label = when {
+                        state.saving -> R.string.saving_sos
+                        state.saveFailed -> R.string.retry_save_sos
+                        else -> R.string.save_sos
+                    }
+                    Text(
+                        stringResource(label),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             },
             dismissButton = {
@@ -184,6 +196,7 @@ private fun SosContent(
     onAttachLocation: () -> Unit,
     onRemoveLocation: () -> Unit,
     onOpenLocationPermissions: () -> Unit,
+    onOpenDeviceLocation: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
@@ -223,14 +236,21 @@ private fun SosContent(
             )
         }
         item {
-            LocationCard(state.location, onAttachLocation, onRemoveLocation, onOpenLocationPermissions)
+            LocationCard(
+                state.location, onAttachLocation, onRemoveLocation, onOpenLocationPermissions,
+                onOpenDeviceLocation,
+            )
         }
     }
 }
 
 @Composable
 private fun LocationCard(
-    state: LocationAttachment, onAttach: () -> Unit, onRemove: () -> Unit, onOpenPermissions: () -> Unit,
+    state: LocationAttachment,
+    onAttach: () -> Unit,
+    onRemove: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onOpenDeviceLocation: () -> Unit,
 ) {
     Surface(
         shape = TileShape,
@@ -243,7 +263,11 @@ private fun LocationCard(
         ) {
             GlyphMark(Glyph.LOCATION, MaterialTheme.colorScheme.onSecondaryContainer)
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.location_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.location_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
+                )
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     when (state) {
                         is LocationAttachment.Attached -> LocationDetails(state.fix)
@@ -263,9 +287,15 @@ private fun LocationCard(
                     is LocationAttachment.Attached ->
                         TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_location)) }
                     LocationAttachment.PrecisePermissionRequired -> {
-                        TextButton(onClick = onAttach) { Text(stringResource(R.string.attach_location)) }
+                        TextButton(onClick = onAttach) { Text(stringResource(R.string.retry_location)) }
                         TextButton(onClick = onOpenPermissions) { Text(stringResource(R.string.location_app_settings)) }
                     }
+                    LocationAttachment.GpsDisabled -> {
+                        TextButton(onClick = onOpenDeviceLocation) { Text(stringResource(R.string.open_location_settings)) }
+                        TextButton(onClick = onAttach) { Text(stringResource(R.string.retry_location)) }
+                    }
+                    LocationAttachment.FixUnavailable ->
+                        TextButton(onClick = onAttach) { Text(stringResource(R.string.retry_location)) }
                     else -> TextButton(onClick = onAttach, enabled = state != LocationAttachment.Finding) {
                         Text(stringResource(R.string.attach_location))
                     }
@@ -350,7 +380,7 @@ private fun SosHero() {
 }
 
 @Composable
-private fun CategoryPicker(selected: SosCategory?, onSelect: (SosCategory) -> Unit) {
+internal fun CategoryPicker(selected: SosCategory?, onSelect: (SosCategory) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
         val columns = if (maxWidth >= 308.dp && LocalDensity.current.fontScale < 1.35f) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,7 +481,8 @@ private fun HistoryEntry(entry: TestSos) {
             if (entry.note.isNotEmpty()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
             entry.location?.let { LocationDetails(it) }
             Text(
-                stringResource(R.string.saved_in_demo), style = MaterialTheme.typography.labelLarge,
+                stringResource(if (entry.queuedForMesh) R.string.sos_queued_for_mesh else R.string.saved_in_demo),
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
@@ -549,7 +580,7 @@ private fun RadarGraphic(modifier: Modifier) {
 @Composable
 private fun SosPreview() {
     RescueMeshTheme(dark = false) {
-        RescueScreen(RescueUiState(category = SosCategory.MEDICAL), {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        RescueScreen(RescueUiState(category = SosCategory.MEDICAL), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -559,7 +590,7 @@ private fun HistoryPreview() {
     RescueMeshTheme(dark = true) {
         RescueScreen(
             RescueUiState(tab = RescueTab.HISTORY, history = SosHistory.Ready(emptyList())),
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         )
     }
 }

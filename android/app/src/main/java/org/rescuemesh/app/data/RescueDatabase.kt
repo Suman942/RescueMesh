@@ -26,16 +26,37 @@ internal data class TestSosEntity(
     @ColumnInfo(name = "fix_captured_at_millis") val fixCapturedAtMillis: Long?,
 )
 
+@Entity(tableName = "sos_outbox")
+internal data class SosOutboxEntity(@PrimaryKey val id: String, val frame: ByteArray)
+
+internal data class SosHistoryRow(
+    @androidx.room.Embedded val entry: TestSosEntity,
+    val queued: Boolean,
+)
+
 @Dao
 internal interface TestSosDao {
-    @Query("SELECT * FROM test_sos ORDER BY created_at_millis DESC, id DESC")
-    fun observeHistory(): Flow<List<TestSosEntity>>
+    @Query("""
+        SELECT test_sos.*, EXISTS(SELECT 1 FROM sos_outbox WHERE sos_outbox.id = test_sos.id) AS queued
+        FROM test_sos ORDER BY created_at_millis DESC, id DESC
+    """)
+    fun observeHistory(): Flow<List<SosHistoryRow>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(entry: TestSosEntity): Long
 
     @Query("SELECT * FROM test_sos WHERE id = :id")
     suspend fun findById(id: String): TestSosEntity?
+
+    @Insert
+    suspend fun insertOutbox(entry: SosOutboxEntity)
+
+    @Transaction
+    suspend fun saveOrigin(entry: TestSosEntity, frame: ByteArray?) {
+        if (insertIfAbsent(entry) != -1L && frame != null) {
+            insertOutbox(SosOutboxEntity(entry.id, frame))
+        }
+    }
 
     @Transaction
     suspend fun persistDemo(entry: TestSosEntity): Boolean {
@@ -46,9 +67,15 @@ internal interface TestSosDao {
     }
 }
 
-@Database(entities = [TestSosEntity::class], version = 2, exportSchema = true)
+@Database(entities = [TestSosEntity::class, SosOutboxEntity::class], version = 3, exportSchema = true)
 internal abstract class RescueDatabase : RoomDatabase() {
     abstract fun testSosDao(): TestSosDao
+}
+
+internal object AddSosOutboxMigration : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sos_outbox (id TEXT NOT NULL PRIMARY KEY, frame BLOB NOT NULL)")
+    }
 }
 
 internal object AddSosLocationMigration : Migration(1, 2) {

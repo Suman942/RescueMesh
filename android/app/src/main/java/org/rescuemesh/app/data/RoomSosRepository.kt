@@ -10,9 +10,12 @@ import org.rescuemesh.app.SosLocation
 import org.rescuemesh.app.SosRepository
 import org.rescuemesh.app.TestSos
 
-internal class RoomSosRepository(private val dao: TestSosDao) : SosRepository, ReceivedDemoSosStore {
+internal class RoomSosRepository(
+    private val dao: TestSosDao,
+    private val sealForOutbox: suspend (TestSos) -> ByteArray?,
+) : SosRepository, ReceivedDemoSosStore {
     override fun observeHistory(): Flow<List<TestSos>> = dao.observeHistory().map { entries ->
-        entries.map { entry ->
+        entries.map { (entry, queued) ->
             val fix = if (entry.latitude != null && entry.longitude != null &&
                 entry.accuracyMeters != null && entry.fixCapturedAtMillis != null
             ) {
@@ -27,12 +30,15 @@ internal class RoomSosRepository(private val dao: TestSosDao) : SosRepository, R
                 note = entry.note,
                 createdAt = Instant.ofEpochMilli(entry.createdAtMillis),
                 location = fix,
+                queuedForMesh = queued,
             )
         }
     }
 
     override suspend fun save(request: TestSos) {
-        dao.insertIfAbsent(request.toEntity())
+        if (dao.findById(request.id.toString()) == null) {
+            dao.saveOrigin(request.toEntity(), sealForOutbox(request))
+        }
     }
 
     override suspend fun persist(request: TestSos): Boolean = dao.persistDemo(request.toEntity())

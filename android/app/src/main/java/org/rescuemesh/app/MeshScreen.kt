@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -18,6 +21,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,7 +45,8 @@ internal fun MeshScreen(
     feedback: MeshFeedback?,
     delivery: DrillDelivery?,
     receipt: DrillReceipt?,
-    onSendDemo: (String) -> Unit,
+    onSendDemo: (String, SosCategory) -> Unit,
+    onRetryDemo: (String) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -45,8 +54,40 @@ internal fun MeshScreen(
     onConfirm: (String, Boolean) -> Unit,
     onDisconnect: (String) -> Unit,
     enrollmentContent: @Composable () -> Unit,
+    incidentContent: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    var drillCategory by rememberSaveable { mutableStateOf<SosCategory?>(null) }
+    var drillPeerId by rememberSaveable { mutableStateOf<String?>(null) }
+    val drillPeer = state.peers.firstOrNull { it.id == drillPeerId && it.phase == PeerPhase.CONNECTED }
+    LaunchedEffect(drillPeer) {
+        if (drillPeer == null) drillPeerId = null
+    }
+    if (drillPeer != null) {
+        AlertDialog(
+            onDismissRequest = { drillPeerId = null },
+            title = { Text(stringResource(R.string.mesh_drill_category)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    CategoryPicker(drillCategory) { drillCategory = it }
+                }
+            },
+            confirmButton = {
+                val category = drillCategory
+                if (category != null) {
+                    TextButton(onClick = {
+                        drillPeerId = null
+                        onSendDemo(drillPeer.id, category)
+                    }) {
+                        Text(stringResource(R.string.mesh_send_demo, drillPeer.displayName))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { drillPeerId = null }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
     LazyColumn(
         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
@@ -109,6 +150,9 @@ internal fun MeshScreen(
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                         if (feedback == MeshFeedback.PermissionDenied) {
+                            TextButton(onClick = onStart) {
+                                Text(stringResource(R.string.mesh_retry_permissions))
+                            }
                             TextButton(onClick = onOpenPermissions) {
                                 Text(stringResource(R.string.location_app_settings))
                             }
@@ -118,7 +162,7 @@ internal fun MeshScreen(
             }
         }
         if (delivery != null || receipt != null) item {
-            DrillDeliveryStatus(delivery, receipt, state)
+            DrillDeliveryStatus(delivery, receipt, state, onConnect, onRetryDemo)
         }
         item {
             Text(
@@ -135,7 +179,7 @@ internal fun MeshScreen(
             }
         } else {
             items(state.peers, key = { it.id }) { peer ->
-                PeerCard(peer, onConnect, onConfirm, onDisconnect, onSendDemo)
+                PeerCard(peer, onConnect, onConfirm, onDisconnect) { drillPeerId = it }
             }
         }
         item {
@@ -146,11 +190,18 @@ internal fun MeshScreen(
             )
         }
         item { enrollmentContent() }
+        item { incidentContent() }
     }
 }
 
 @Composable
-private fun DrillDeliveryStatus(delivery: DrillDelivery?, receipt: DrillReceipt?, state: TransportState) {
+private fun DrillDeliveryStatus(
+    delivery: DrillDelivery?,
+    receipt: DrillReceipt?,
+    state: TransportState,
+    onConnect: (String) -> Unit,
+    onSendDemo: (String) -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -165,13 +216,25 @@ private fun DrillDeliveryStatus(delivery: DrillDelivery?, receipt: DrillReceipt?
                 modifier = Modifier.semantics { heading() },
             )
             if (delivery != null) {
-                val connected = state.peers.any { it.id == delivery.peerId && it.phase == PeerPhase.CONNECTED }
+                val peer = state.peers.firstOrNull { it.id == delivery.peerId }
+                val connected = peer?.phase == PeerPhase.CONNECTED
                 val label = when {
                     delivery.phase == DrillSendPhase.SAVED_BY_PEER -> R.string.mesh_demo_saved_peer
                     connected -> R.string.mesh_demo_waiting
                     else -> R.string.mesh_demo_waiting_disconnected
                 }
                 Text(stringResource(label, delivery.peerName))
+                if (delivery.phase == DrillSendPhase.WAITING) {
+                    if (connected) {
+                        TextButton(onClick = { onSendDemo(delivery.peerId) }) {
+                            Text(stringResource(R.string.mesh_retry_drill, delivery.peerName))
+                        }
+                    } else if (peer?.phase == PeerPhase.DISCOVERED) {
+                        TextButton(onClick = { onConnect(delivery.peerId) }) {
+                            Text(stringResource(R.string.mesh_reconnect, delivery.peerName))
+                        }
+                    }
+                }
             }
             if (receipt != null) {
                 Text(stringResource(when (receipt) {
@@ -236,7 +299,7 @@ private fun PeerCard(
                 }
                 PeerPhase.CONNECTED -> {
                     OutlinedButton(onClick = { onSendDemo(peer.id) }) {
-                        Text(stringResource(R.string.mesh_send_demo))
+                        Text(stringResource(R.string.mesh_send_demo, peer.displayName))
                     }
                     TextButton(onClick = { onDisconnect(peer.id) }) {
                         Text(stringResource(R.string.mesh_disconnect, peer.displayName))

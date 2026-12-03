@@ -1,5 +1,6 @@
 package org.rescuemesh.sdk
 
+import java.security.MessageDigest
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -34,10 +35,18 @@ data class Peer(
     val displayName: String,
     val phase: PeerPhase,
     val verificationCode: String? = null,
+    val link: PeerLink? = null,
 )
 
+/** Local handshake context for a confirmed connection. Keep the binding off the wire. */
+class PeerLink internal constructor(rawToken: ByteArray, val localInitiator: Boolean) {
+    private val binding = MessageDigest.getInstance("SHA-256").digest(rawToken)
+
+    fun bindingBytes(): ByteArray = binding.copyOf()
+}
+
 sealed interface TransportEvent {
-    data class Received(val peerId: String, val bytes: ByteArray) : TransportEvent
+    data class Received(val peerId: String, val bytes: ByteArray, val link: PeerLink? = null) : TransportEvent
     data class Sent(val peerId: String) : TransportEvent
     data class Error(val message: String) : TransportEvent
 }

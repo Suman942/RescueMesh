@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.UUID
 
 private val PanelShape = RoundedCornerShape(20.dp)
 private val TileShape = RoundedCornerShape(14.dp)
@@ -68,7 +70,7 @@ private val RadarInk = Color(0xFF9DE0C9)
 private val RadarText = Color(0xFFF1FFF7)
 
 @Composable
-fun RescueScreen(
+internal fun RescueScreen(
     state: RescueUiState,
     onTab: (RescueTab) -> Unit,
     onCategory: (SosCategory) -> Unit,
@@ -81,6 +83,8 @@ fun RescueScreen(
     onRemoveLocation: () -> Unit,
     onOpenLocationPermissions: () -> Unit,
     onOpenDeviceLocation: () -> Unit,
+    stagingUpload: StagingUploadState = StagingUploadState(),
+    onStagingUpload: (UUID) -> Unit = {},
     meshContent: @Composable () -> Unit = {},
 ) {
     BackHandler(enabled = state.tab != RescueTab.SOS && !state.reviewOpen) { onTab(RescueTab.SOS) }
@@ -138,7 +142,10 @@ fun RescueScreen(
                         onOpenLocationPermissions, onOpenDeviceLocation,
                     )
                 RescueTab.HISTORY ->
-                    HistoryContent(state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) })
+                    HistoryContent(
+                        state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) },
+                        stagingUpload, onStagingUpload,
+                    )
                 RescueTab.MESH -> meshContent()
             }
         }
@@ -418,7 +425,13 @@ private fun CategoryTile(category: SosCategory, selected: Boolean, onSelect: () 
 }
 
 @Composable
-private fun HistoryContent(history: SosHistory, onRetry: () -> Unit, onCreate: () -> Unit) {
+private fun HistoryContent(
+    history: SosHistory,
+    onRetry: () -> Unit,
+    onCreate: () -> Unit,
+    stagingUpload: StagingUploadState,
+    onStagingUpload: (UUID) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
@@ -464,13 +477,17 @@ private fun HistoryContent(history: SosHistory, onRetry: () -> Unit, onCreate: (
                 }
             }
         } else if (history is SosHistory.Ready) {
-            items(history.items, key = { it.id }) { entry -> HistoryEntry(entry) }
+            items(history.items, key = { it.id }) { entry -> HistoryEntry(entry, stagingUpload, onStagingUpload) }
         }
     }
 }
 
 @Composable
-private fun HistoryEntry(entry: TestSos) {
+private fun HistoryEntry(
+    entry: TestSos,
+    stagingUpload: StagingUploadState,
+    onStagingUpload: (UUID) -> Unit,
+) {
     Surface(shape = TileShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -481,10 +498,35 @@ private fun HistoryEntry(entry: TestSos) {
             if (entry.note.isNotEmpty()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
             entry.location?.let { LocationDetails(it) }
             Text(
-                stringResource(if (entry.queuedForMesh) R.string.sos_queued_for_mesh else R.string.saved_in_demo),
+                stringResource(when {
+                    entry.acceptedByStaging -> R.string.staging_upload_accepted
+                    entry.queuedForMesh -> R.string.sos_queued_for_mesh
+                    else -> R.string.saved_in_demo
+                }),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
+            if (entry.acceptedByStaging) {
+                SelectionContainer {
+                    Text(stringResource(R.string.staging_upload_message_id, entry.id.toString()))
+                }
+            }
+            if (entry.queuedForMesh) {
+                val current = stagingUpload.requestId == entry.id
+                TextButton(onClick = { onStagingUpload(entry.id) }, enabled = !stagingUpload.uploading) {
+                    Text(stringResource(
+                        if (current && stagingUpload.uploading) R.string.staging_upload_working
+                        else R.string.staging_upload_start,
+                    ))
+                }
+                if (current) stagingUpload.error?.let {
+                    Text(
+                        stringResource(it),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
         }
     }
 }

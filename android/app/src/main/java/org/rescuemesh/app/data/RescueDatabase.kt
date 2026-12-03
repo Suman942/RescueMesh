@@ -27,18 +27,25 @@ internal data class TestSosEntity(
 )
 
 @Entity(tableName = "sos_outbox")
-internal data class SosOutboxEntity(@PrimaryKey val id: String, val frame: ByteArray)
+internal data class SosOutboxEntity(
+    @PrimaryKey val id: String,
+    val frame: ByteArray,
+    @ColumnInfo(name = "staging_receipt") val stagingReceipt: String? = null,
+)
 
 internal data class SosHistoryRow(
     @androidx.room.Embedded val entry: TestSosEntity,
     val queued: Boolean,
+    val acceptedByStaging: Boolean,
 )
 
 @Dao
 internal interface TestSosDao {
     @Query("""
-        SELECT test_sos.*, EXISTS(SELECT 1 FROM sos_outbox WHERE sos_outbox.id = test_sos.id) AS queued
-        FROM test_sos ORDER BY created_at_millis DESC, id DESC
+        SELECT test_sos.*, sos_outbox.id IS NOT NULL AND staging_receipt IS NULL AS queued,
+            staging_receipt IS NOT NULL AS acceptedByStaging
+        FROM test_sos LEFT JOIN sos_outbox USING (id)
+        ORDER BY test_sos.created_at_millis DESC, test_sos.id DESC
     """)
     fun observeHistory(): Flow<List<SosHistoryRow>>
 
@@ -50,6 +57,15 @@ internal interface TestSosDao {
 
     @Insert
     suspend fun insertOutbox(entry: SosOutboxEntity)
+
+    @Query("SELECT frame FROM sos_outbox WHERE id = :id AND staging_receipt IS NULL")
+    suspend fun pendingEnvelope(id: String): ByteArray?
+
+    @Query("SELECT id FROM sos_outbox WHERE staging_receipt IS NULL")
+    fun observePendingEnvelopeIds(): Flow<List<String>>
+
+    @Query("UPDATE sos_outbox SET staging_receipt = :receipt WHERE id = :id AND staging_receipt IS NULL")
+    suspend fun saveStagingReceipt(id: String, receipt: String)
 
     @Transaction
     suspend fun saveOrigin(entry: TestSosEntity, frame: ByteArray?) {
@@ -67,9 +83,15 @@ internal interface TestSosDao {
     }
 }
 
-@Database(entities = [TestSosEntity::class, SosOutboxEntity::class], version = 3, exportSchema = true)
+@Database(entities = [TestSosEntity::class, SosOutboxEntity::class], version = 4, exportSchema = true)
 internal abstract class RescueDatabase : RoomDatabase() {
     abstract fun testSosDao(): TestSosDao
+}
+
+internal object AddStagingReceiptMigration : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sos_outbox ADD COLUMN staging_receipt TEXT")
+    }
 }
 
 internal object AddSosOutboxMigration : Migration(2, 3) {

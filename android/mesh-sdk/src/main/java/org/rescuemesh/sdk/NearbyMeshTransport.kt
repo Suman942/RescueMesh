@@ -9,6 +9,7 @@ import com.google.android.gms.nearby.connection.AdvertisingOptions
 import com.google.android.gms.nearby.connection.ConnectionInfo
 import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
 import com.google.android.gms.nearby.connection.ConnectionResolution
+import com.google.android.gms.nearby.connection.Connections
 import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo
 import com.google.android.gms.nearby.connection.DiscoveryOptions
 import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback
@@ -23,7 +24,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Foreground-only direct transport. A peer is usable after both users confirm the same code. */
-class NearbyMeshTransport(context: Context, private val serviceId: String) : MeshTransport {
+class NearbyMeshTransport(
+    context: Context,
+    private val serviceId: String,
+    private val maxPayloadBytes: Int = MAX_PAYLOAD_BYTES,
+) : MeshTransport {
+    init {
+        require(maxPayloadBytes in 1..Connections.MAX_BYTES_DATA_SIZE)
+    }
+
     private val appContext = context.applicationContext
     private val client = Nearby.getConnectionsClient(appContext)
     private val main = Handler(Looper.getMainLooper())
@@ -105,15 +114,18 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
     }
 
     override fun disconnect(peerId: String) = withSession {
-        if (peers[peerId]?.phase == PeerPhase.CONNECTED) {
+        val peer = peers[peerId]
+        if (peer?.phase == PeerPhase.CONNECTED) {
             // Keep this peer occupied until Nearby reports the disconnect.
             client.disconnectFromEndpoint(peerId)
+            peers[peerId] = peer.copy(link = null)
+            publish()
         }
     }
 
     override fun send(peerId: String, bytes: ByteArray) {
-        if (bytes.isEmpty() || bytes.size > MAX_PAYLOAD_BYTES) {
-            mutableEvents.tryEmit(TransportEvent.Error("Payload must contain 1–$MAX_PAYLOAD_BYTES bytes."))
+        if (bytes.isEmpty() || bytes.size > maxPayloadBytes) {
+            mutableEvents.tryEmit(TransportEvent.Error("Payload must contain 1–$maxPayloadBytes bytes."))
             return
         }
         val copy = bytes.copyOf()
@@ -159,6 +171,7 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
         val peers = linkedMapOf<String, Peer>()
         val discovered = mutableSetOf<String>()
         val confirmed = mutableSetOf<String>()
+        private val pendingLinks = mutableMapOf<String, PeerLink>()
         val outgoing = mutableMapOf<Long, String>()
         var phase = SessionPhase.STARTING
         val isCurrent: Boolean get() = session === this
@@ -194,10 +207,11 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
 
         fun resetPeer(peerId: String) {
             confirmed.remove(peerId)
+            pendingLinks.remove(peerId)
             outgoing.values.removeAll { it == peerId }
             val peer = peers[peerId]
             if (peer != null && peerId in discovered) {
-                peers[peerId] = peer.copy(phase = PeerPhase.DISCOVERED, verificationCode = null)
+                peers[peerId] = peer.copy(phase = PeerPhase.DISCOVERED, verificationCode = null, link = null)
             } else {
                 peers.remove(peerId)
             }
@@ -233,6 +247,11 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
             override fun onConnectionInitiated(id: String, info: ConnectionInfo) = dispatch {
                 if (peers[id]?.phase == PeerPhase.CONNECTED) return@dispatch
                 confirmed.remove(id)
+                pendingLinks.remove(id)
+                val rawToken = info.rawAuthenticationToken
+                if (rawToken != null && rawToken.isNotEmpty()) {
+                    pendingLinks[id] = PeerLink(rawToken, localInitiator = !info.isIncomingConnection)
+                }
                 peers[id] = Peer(id, info.endpointName, PeerPhase.VERIFYING, info.authenticationDigits)
                 publish()
             }
@@ -240,7 +259,9 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
             override fun onConnectionResult(id: String, resolution: ConnectionResolution) = dispatch {
                 val peer = peers[id]
                 if (resolution.status.isSuccess && peer != null && id in confirmed) {
-                    peers[id] = peer.copy(phase = PeerPhase.CONNECTED, verificationCode = null)
+                    peers[id] = peer.copy(
+                        phase = PeerPhase.CONNECTED, verificationCode = null, link = pendingLinks.remove(id),
+                    )
                     publish()
                 } else {
                     if (resolution.status.isSuccess) client.disconnectFromEndpoint(id)
@@ -254,10 +275,11 @@ class NearbyMeshTransport(context: Context, private val serviceId: String) : Mes
 
         val payloads = object : PayloadCallback() {
             override fun onPayloadReceived(id: String, payload: Payload) = dispatch {
-                if (peers[id]?.phase != PeerPhase.CONNECTED || payload.type != Payload.Type.BYTES) return@dispatch
+                val peer = peers[id]
+                if (peer?.phase != PeerPhase.CONNECTED || payload.type != Payload.Type.BYTES) return@dispatch
                 val bytes = payload.asBytes() ?: return@dispatch
-                if (bytes.size in 1..MAX_PAYLOAD_BYTES) {
-                    mutableEvents.tryEmit(TransportEvent.Received(id, bytes.copyOf()))
+                if (bytes.size in 1..maxPayloadBytes) {
+                    mutableEvents.tryEmit(TransportEvent.Received(id, bytes.copyOf(), peer.link))
                 }
             }
 

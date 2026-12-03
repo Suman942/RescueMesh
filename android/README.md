@@ -1,5 +1,9 @@
 # RescueMesh Android
 
+See the [queued SOS relay plan and sequence diagram](../docs/19-queued-sos-relay.md) for authenticated transfer and the two-phone acceptance test.
+
+For a direct staging test, enroll the phone, go offline, and save a fresh synthetic SOS. Reconnect without tapping Upload. WorkManager schedules the pending SOS for upload when connected, and History changes to **Accepted by staging** after the receipt is saved. The entry provides a message ID for **Mesh → Staging incident status**. **Upload test SOS to staging** is available as a manual retry. Android postpones background work after a force-stop until you reopen RescueMesh.
+
 The Android project contains `:app`, the participant UI prototype, `:mesh-sdk`, a direct-peer transport library, and `:transport-demo`, a foreground app for the first two-phone feasibility check.
 
 ## Preview the participant app

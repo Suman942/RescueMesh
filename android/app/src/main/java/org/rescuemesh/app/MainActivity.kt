@@ -27,6 +27,7 @@ import kotlin.random.Random
 import org.rescuemesh.sdk.NearbyMeshTransport
 import org.rescuemesh.sdk.NearbyPermissions
 import org.rescuemesh.sdk.TRANSPORT_DEMO_SERVICE_ID
+import org.rescuemesh.sdk.protocol.MeshEnvelopeCodec
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +38,9 @@ class MainActivity : ComponentActivity() {
             val mesh: MeshSessionViewModel = viewModel(factory = MeshSessionViewModelFactory)
             val enrollment: EnrollmentViewModel = viewModel(factory = EnrollmentViewModelFactory)
             val incident: OriginStatusViewModel = viewModel(factory = OriginStatusViewModelFactory)
+            val stagingUpload: StagingUploadViewModel = viewModel(factory = StagingUploadViewModelFactory)
             val state by viewModel.state.collectAsStateWithLifecycle()
+            val uploadState by stagingUpload.state.collectAsStateWithLifecycle()
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
                 viewModel.stopLocationSearch()
                 mesh.stop()
@@ -77,6 +80,8 @@ class MainActivity : ComponentActivity() {
                     onRemoveLocation = viewModel::removeLocation,
                     onOpenLocationPermissions = ::openAppPermissions,
                     onOpenDeviceLocation = { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                    stagingUpload = uploadState,
+                    onStagingUpload = stagingUpload::send,
                     meshContent = {
                         val transportState by mesh.state.collectAsStateWithLifecycle()
                         val feedback by mesh.feedback.collectAsStateWithLifecycle()
@@ -140,7 +145,7 @@ private val MeshSessionViewModelFactory = viewModelFactory {
     initializer {
         val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
         MeshSessionViewModel(
-            NearbyMeshTransport(app, TRANSPORT_DEMO_SERVICE_ID),
+            NearbyMeshTransport(app, TRANSPORT_DEMO_SERVICE_ID, MeshEnvelopeCodec.MAX_FRAME_BYTES),
             app.getString(R.string.mesh_device_alias, Random.nextInt(1000, 10000)),
             app.sosRepository,
         )
@@ -162,5 +167,12 @@ private val OriginStatusViewModelFactory = viewModelFactory {
     initializer {
         val client = DeviceEnrollment(checkNotNull(this[APPLICATION_KEY]))
         OriginStatusViewModel(client::fetchIncidentStatus)
+    }
+}
+
+private val StagingUploadViewModelFactory = viewModelFactory {
+    initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
+        StagingUploadViewModel(app.stagingUploader::uploadPending)
     }
 }

@@ -10,6 +10,8 @@
 
 ## Identity and wire format
 
+See the [queued SOS relay implementation plan](19-queued-sos-relay.md) for the two-phone flow and acceptance checks.
+
 The backend enrolls an installation UUID and public P-256 signing key into one exercise realm. Applications pin the exercise trust root. The device certificate binds realm, installation ID, public key, key ID and validity interval. Nearby endpoint IDs are ephemeral connection handles. Peer identity is the certified installation ID demonstrated in a nonce challenge. Reinstalling creates a new identity.
 
 Use bounded UTF-8 JSON frames with a mandatory integer major version of 1. Reject unsupported versions and unknown types before processing. Base64url encodes binary fields. Use RFC 8785 canonical JSON for signed objects and keep protocol numbers within safe integer range. Maximum frame size is 24 KiB and maximum decoded ciphertext is 8 KiB. The DATA frame carries the origin certificate and the OpenAPI Envelope object. The immutable object is Envelope with hopCount and originSignatureJws omitted. It includes protocolVersion, realmId, messageId (UUIDv4), originDeviceId, originKeyId, createdAt, expiresAt, priority, maxHops, payloadType and ciphertextJwe. Use UTC timestamps with seconds precision. The origin signs the UTF-8 canonical bytes via detached ES256 JWS and uses SHA-256 of those same bytes as the envelope digest, serialized as lowercase hex. The compact JWE string is included exactly as received. The scope of hopCount is the current route and it is outside the origin signature.

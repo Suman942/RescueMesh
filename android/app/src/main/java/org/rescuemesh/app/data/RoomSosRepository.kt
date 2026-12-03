@@ -15,7 +15,7 @@ internal class RoomSosRepository(
     private val sealForOutbox: suspend (TestSos) -> ByteArray?,
 ) : SosRepository, ReceivedDemoSosStore {
     override fun observeHistory(): Flow<List<TestSos>> = dao.observeHistory().map { entries ->
-        entries.map { (entry, queued) ->
+        entries.map { (entry, queued, acceptedByStaging) ->
             val fix = if (entry.latitude != null && entry.longitude != null &&
                 entry.accuracyMeters != null && entry.fixCapturedAtMillis != null
             ) {
@@ -31,6 +31,7 @@ internal class RoomSosRepository(
                 createdAt = Instant.ofEpochMilli(entry.createdAtMillis),
                 location = fix,
                 queuedForMesh = queued,
+                acceptedByStaging = acceptedByStaging,
             )
         }
     }
@@ -42,6 +43,12 @@ internal class RoomSosRepository(
     }
 
     override suspend fun persist(request: TestSos): Boolean = dao.persistDemo(request.toEntity())
+
+    suspend fun pendingEnvelope(id: UUID): ByteArray? = dao.pendingEnvelope(id.toString())
+
+    fun observePendingEnvelopeIds(): Flow<List<String>> = dao.observePendingEnvelopeIds()
+
+    suspend fun saveStagingReceipt(id: UUID, receipt: String) = dao.saveStagingReceipt(id.toString(), receipt)
 
     private fun TestSos.toEntity() =
             TestSosEntity(

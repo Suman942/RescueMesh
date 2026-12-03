@@ -30,6 +30,12 @@
     <string name="mesh_disconnect">Disconnect %1$s</string>
     <string name="mesh_drill_category">Choose a practice category</string>
     <string name="sos_queued_for_mesh">Queued locally for mesh delivery</string>
+    <string name="staging_upload_start">Upload test SOS to staging</string>
+    <string name="staging_upload_working">Uploading to staging…</string>
+    <string name="staging_upload_accepted">Accepted by staging</string>
+    <string name="staging_upload_message_id">SOS message ID: %1$s</string>
+    <string name="staging_upload_unavailable">This queued SOS is unavailable or has expired.</string>
+    <string name="staging_upload_failed">Staging upload could not be confirmed. Reconnect and retry, or save a fresh test SOS if this entry has expired.</string>
     <string name="mesh_demo_help">The drill sends the selected practice category. Your SOS notes and location stay on this phone.</string>
     <string name="mesh_send_demo">Send drill fixture to %1$s</string>
     <string name="mesh_retry_drill">Retry drill with %1$s</string>
@@ -94,7 +100,7 @@
     <string name="location_captured_at">Captured %1$s</string>
     <string name="review_sos">Review test SOS</string>
     <string name="review_title">Review test SOS</string>
-    <string name="review_description">This test entry is saved on this phone. It does not contact responders.</string>
+    <string name="review_description">This test entry is saved on this phone. An enrolled phone uploads it to staging when online. It does not contact responders.</string>
     <string name="save_sos">Save test SOS</string>
     <string name="retry_save_sos">Retry saving test SOS</string>
     <string name="saving_sos">Saving…</string>

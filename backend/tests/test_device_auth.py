@@ -309,6 +309,22 @@ def test_sos_checks_auth_and_batch_items_independently(device_api):
     assert client.post("/v1/sos", json=conflicting, headers=gateway).status_code == 409
 
 
+def test_origin_can_upload_its_queued_sos_and_retry_without_a_relay(device_api):
+    client, db, _, _ = device_api
+    key, origin, headers = enrolled_device(client, db)
+    envelope = sos_envelope(key, origin, hopCount=0)
+
+    first = client.post("/v1/sos", json=envelope, headers=headers)
+    retry = client.post("/v1/sos", json=envelope, headers=headers)
+    assert first.status_code == retry.status_code == 200
+    assert first.json() == retry.json()
+
+    status = client.get(f"/v1/devices/me/sos/{envelope['messageId']}", headers=headers)
+    assert status.status_code == 200
+    assert status.json()["status"] == "received"
+    assert status.json()["receipt"] == first.json()
+
+
 def test_origin_status_requires_message_ownership(device_api):
     client, db, _, _ = device_api
     key, origin, origin_headers = enrolled_device(client, db)

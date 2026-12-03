@@ -12,11 +12,14 @@ import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.time.OffsetDateTime
+import java.time.Instant
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.rescuemesh.sdk.protocol.FrameDecodeResult
+import org.rescuemesh.sdk.protocol.MeshEnvelopeCodec
 
 internal class DeviceEnrollment(context: Context) {
     private val preferences = context.getSharedPreferences("staging_enrollment", Context.MODE_PRIVATE)
@@ -86,6 +89,35 @@ internal class DeviceEnrollment(context: Context) {
     suspend fun fetchIncidentStatus(id: UUID): OriginIncidentStatus = withContext(Dispatchers.IO) {
         val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
         val base = validatedBase(registration.getString("baseUrl"))
+        val response = request(base, "/v1/devices/me/sos/$id", 200, bearer = deviceToken(base, registration))
+        require(response.getString("messageId") == id.toString())
+        val phase = OriginIncidentPhase.entries.single { it.wireValue == response.getString("status") }
+        val version = response.getInt("version")
+        require(version >= 1)
+        OriginIncidentStatus(id, phase, version)
+    }
+
+    suspend fun uploadQueuedSos(id: UUID, bytes: ByteArray): String = withContext(Dispatchers.IO) {
+        val decoded = MeshEnvelopeCodec.decode(bytes, Instant.now())
+        if (decoded !is FrameDecodeResult.Decoded) throw UnavailableQueuedSos()
+        val envelope = decoded.frame.envelope
+        val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
+        require(envelope.messageId == id && envelope.hopCount == 0)
+        require(envelope.originDeviceId.toString() == registration.getString("deviceId"))
+        require(envelope.realmId.toString() == registration.getString("realmId"))
+        val base = validatedBase(registration.getString("baseUrl"))
+        val requestBody = JSONObject(bytes.decodeToString()).getJSONObject("envelope")
+        val receipt = request(base, "/v1/sos", 200, requestBody, deviceToken(base, registration))
+        require(receipt.getString("messageId") == id.toString())
+        require(receipt.getString("realmId") == envelope.realmId.toString())
+        require(receipt.getString("envelopeDigest") == MeshEnvelopeCodec.digest(envelope))
+        UUID.fromString(receipt.getString("incidentId"))
+        require(OffsetDateTime.parse(receipt.getString("receiptExpiresAt")).toInstant() > Instant.now())
+        require(DETACHED_SIGNATURE.matches(receipt.getString("receiptJws")))
+        receipt.toString()
+    }
+
+    private fun deviceToken(base: String, registration: JSONObject): String {
         val deviceId = registration.getString("deviceId")
         val realmId = registration.getString("realmId")
         val keyId = registration.getString("keyId")
@@ -99,12 +131,7 @@ internal class DeviceEnrollment(context: Context) {
         require(token.getString("tokenType") == "Bearer")
         val bearer = token.getString("accessToken")
         require(bearer.length in 1..4096 && COMPACT_TOKEN.matches(bearer))
-        val response = request(base, "/v1/devices/me/sos/$id", 200, bearer = bearer)
-        require(response.getString("messageId") == id.toString())
-        val phase = OriginIncidentPhase.entries.single { it.wireValue == response.getString("status") }
-        val version = response.getInt("version")
-        require(version >= 1)
-        OriginIncidentStatus(id, phase, version)
+        return bearer
     }
 
     private fun publicKeyJwk(keyStore: KeyStore): JSONObject {
@@ -198,8 +225,10 @@ internal class DeviceEnrollment(context: Context) {
         const val BASE_URL = "base_url"
         val BASE64_COORDINATE = Regex("[A-Za-z0-9_-]{43}")
         val COMPACT_TOKEN = Regex("[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+")
+        val DETACHED_SIGNATURE = Regex("[A-Za-z0-9_-]+[.][.][A-Za-z0-9_-]+")
     }
 }
 
 internal class EnrollmentHttpException(val status: Int) : IOException()
 internal class EnrollmentServerMismatch : IllegalStateException()
+internal class UnavailableQueuedSos : IllegalStateException()

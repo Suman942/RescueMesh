@@ -309,6 +309,23 @@ def test_sos_checks_auth_and_batch_items_independently(device_api):
     assert client.post("/v1/sos", json=conflicting, headers=gateway).status_code == 409
 
 
+def test_peer_trust_key_verifies_the_enrolled_device_certificate(device_api):
+    client, db, issuer, signing_key = device_api
+    _, origin, _ = enrolled_device(client, db)
+
+    response = client.get("/v1/device-auth/peer-trust")
+    assert response.status_code == 200
+    expected = public_jwk(signing_key)
+    assert response.json() == {
+        "issuer": issuer,
+        "signingPublicJwk": {**expected, "kid": key_id(expected)},
+    }
+    key = jwt.PyJWK(response.json()["signingPublicJwk"], algorithm="ES256").key
+    claims = jwt.decode(origin["deviceCertificate"], key, algorithms=["ES256"],
+                        audience=CERT_AUDIENCE, issuer=issuer)
+    assert claims["sub"] == origin["deviceId"]
+
+
 def test_origin_can_upload_its_queued_sos_and_retry_without_a_relay(device_api):
     client, db, _, _ = device_api
     key, origin, headers = enrolled_device(client, db)

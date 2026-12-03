@@ -18,6 +18,7 @@ interface MeshTransport {
     fun confirmConnection(peerId: String, matches: Boolean)
     fun disconnect(peerId: String)
     fun send(peerId: String, bytes: ByteArray)
+    fun sendBound(peerId: String, link: PeerLink, bytes: ByteArray) = Unit
 }
 
 data class TransportState(

@@ -15,7 +15,7 @@ internal class RoomSosRepository(
     private val sealForOutbox: suspend (TestSos) -> ByteArray?,
 ) : SosRepository, ReceivedDemoSosStore {
     override fun observeHistory(): Flow<List<TestSos>> = dao.observeHistory().map { entries ->
-        entries.map { (entry, queued, acceptedByStaging) ->
+        entries.map { (entry, queued, acceptedByStaging, receivedByPeer) ->
             val fix = if (entry.latitude != null && entry.longitude != null &&
                 entry.accuracyMeters != null && entry.fixCapturedAtMillis != null
             ) {
@@ -32,6 +32,9 @@ internal class RoomSosRepository(
                 location = fix,
                 queuedForMesh = queued,
                 acceptedByStaging = acceptedByStaging,
+                receivedByPeer = receivedByPeer,
+                drillSavedBy = entry.drillSavedBy,
+                drillReceivedFrom = entry.drillReceivedFrom,
             )
         }
     }
@@ -50,6 +53,17 @@ internal class RoomSosRepository(
 
     suspend fun saveStagingReceipt(id: UUID, receipt: String) = dao.saveStagingReceipt(id.toString(), receipt)
 
+    suspend fun pendingPeerFrames(now: Instant): List<ByteArray> =
+        dao.pendingPeerFrames(now.minusSeconds(3600).toEpochMilli())
+
+    suspend fun savePeerReceipt(id: UUID, peer: UUID) = dao.savePeerReceipt(id.toString(), peer.toString())
+
+    suspend fun persistRelay(entry: RelayInboxEntity): Boolean = dao.persistRelay(entry, Instant.now().toEpochMilli())
+
+    fun observeRelayCount(): Flow<Int> = dao.observeRelayCount()
+
+    fun observeAcceptedRelayCount(): Flow<Int> = dao.observeAcceptedRelayCount()
+
     private fun TestSos.toEntity() =
             TestSosEntity(
                 id = id.toString(),
@@ -60,5 +74,7 @@ internal class RoomSosRepository(
                 longitude = location?.longitude,
                 accuracyMeters = location?.accuracyMeters,
                 fixCapturedAtMillis = location?.capturedAt?.toEpochMilli(),
+                drillSavedBy = drillSavedBy,
+                drillReceivedFrom = drillReceivedFrom,
             )
 }

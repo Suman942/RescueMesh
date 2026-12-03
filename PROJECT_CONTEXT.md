@@ -1,6 +1,6 @@
 # RescueMesh project context
 
-Last updated 2 December 2026.
+Last updated 3 December 2026.
 
 ## Objective and scope
 
@@ -34,29 +34,31 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 
 **Backend phase B6 is implemented locally.** Operators can acknowledge incidents and advance their status within their exercise realm. Each authorized change checks the incident version and commits the status, actor-linked history, and audit record together. The originating device can retrieve its own SOS status and original signed server receipt. Migration `0005` adds the status history actor reference.
 
-**Android direct transport is implemented in `android/`.** The `:mesh-sdk` library exposes Nearby Connections `P2P_CLUSTER` session state, peer discovery, matching-code confirmation, and byte transfer. The `:transport-demo` app provides controls to validate those functions independently of the backend. ADB did not detect physical phones, so the offline radio checkpoint remains open.
+**Android direct transport is implemented in `android/`.** The `:mesh-sdk` library exposes Nearby Connections `P2P_CLUSTER` session state, peer discovery, matching-code confirmation, and byte transfer. The `:transport-demo` app provides controls to validate those functions independently of the backend. The participant-app offline drill passed on two physical phones.
 
-**Android participant UI and local test history are implemented in `android/app/`.** Compose and Material 3 screens cover category selection, an optional note, review, confirmation, and Room-backed history. Optional GPS adds coordinates, accuracy, and capture time to a confirmed test request. Room migration 1 → 2 preserves earlier entries. The app is labeled Demo mode. The mesh outbox and backend delivery remain pending.
+**Android participant UI and local test history are implemented in `android/app/`.** Compose and Material 3 screens cover category selection, an optional note, review, confirmation, and Room-backed history. Optional GPS adds coordinates, accuracy, and capture time to a confirmed test request. Room migration 1 → 2 preserves earlier entries. The app is labeled Demo mode. Enrolled devices save a signed, encrypted outbox entry and can upload it to staging directly.
 
-**Android M3 session controls are implemented.** The participant app can start and stop foreground Nearby discovery, list peers, and connect after both users confirm a matching code. The participant app and transport demo share a test service ID. Certificate-based peer authentication, encrypted SOS forwarding, and physical-device verification still remain.
+**Android M3 session controls are implemented.** The participant app can start and stop foreground Nearby discovery, list peers, and connect after both users confirm a matching code. The participant app and transport demo share a test service ID. Matching-code pairing and the practice drill passed on physical phones. Certificate-based peer authentication and encrypted SOS forwarding remain pending.
 
 **Mesh SDK Day 4 is implemented.** The SDK encodes and validates versioned DATA frames and calculates the immutable envelope digest used by the Python backend. The codec is standalone. Peer authentication and forwarding are separate phases.
 
+## Current checkpoint
+
+- The Render Free service is live at https://rescuemesh-backend-lwri.onrender.com with Neon PostgreSQL on the existing production branch. Readiness and Swagger returned HTTP 200, and the hosted API rejected an invalid invitation as expected. Render remains configured separately from the GitHub branch updates.
+- On GitHub, main and codex/render-neon were both verified at commit be32259, which includes automatic origin-device upload and the relay diagrams.
+- Two physical phones passed the offline practice drill. A confirmed B saved the Supplies drill, and B still showed it in History after a force-stop and restart. This practice message is separate from a participant-entered SOS.
+- Physical-device staging enrollment and offline SOS queue persistence passed. The enrolled phone saved a signed, encrypted SOS to Room while offline, and it remained queued after restart.
+- A direct manual upload of a Supplies test SOS passed. History showed **Accepted by staging**, and the message ID lookup showed **Received by server**. The same phone also passed automatic upload after reconnect without tapping Upload.
+- WorkManager schedules unique, network-constrained upload work. Manual upload shares the same uploader. Retries reuse the message ID and signed envelope, and History updates after the HTTPS receipt is stored. The Android build, app and SDK unit tests, and lint passed. The backend suite passed 16 local tests.
+- To build the Android staging APK, pass `-PrescueMeshStagingUrl=https://rescuemesh-backend-lwri.onrender.com` to Gradle. Use synthetic SOS data for tests.
+
 ## Next implementation phase
 
-**Android checkpoint.** M1 and M2 are implemented for local test SOS creation, Room-backed history, and optional GPS. M3 foreground discovery and matching-code pairing are implemented locally. The app and transport demo built successfully, all 12 unit tests passed, and app lint passed. One Moto G31 was available, so two-phone offline verification remains open. The M3 changes were uncommitted at this checkpoint.
+The first-hop relay is implemented locally. Both enrolled phones prepare the certificate verifier while online, then authenticate each other offline using the Nearby link binding and signed nonces. A sends the original queued SOS, B commits the encrypted envelope before acknowledging, and A's History records **Received by a peer**. B queues the same envelope for upload when it goes online. Android build, app and SDK unit tests, lint, and 17 local backend tests passed.
 
-**M3 direct drill.** The Mesh tab can send a fixed synthetic SOS fixture to a paired peer using a dedicated demo frame. The receiving app saves it in Room before acknowledging receipt and deduplicates retries by message ID. Pending sends are scoped to the foreground session. Two-phone verification of discovery, receipt, and persistence after restart remains open.
+Deploy the backend peer-trust endpoint and run the first-hop test on two physical phones. Delayed A–B–C forwarding after B restarts and independent verification of signed receipts before mesh propagation remain pending.
 
-**Resume with M3 authenticated relay.** Run the direct drill on two offline physical phones. Integrate certificate-based peer authentication and the SDK's encrypted SOS envelope, then prove delayed A–B–C delivery after B restarts.
-
-**M4 enrollment client.** The Mesh tab accepts a trusted staging HTTPS origin and one-time invitation. Android Keystore holds the P-256 signing key. The app signs the server challenge and saves the issued registration locally. Verification against a real staging server is pending. Gateway token exchange, authenticated uploads from the durable encrypted outbox, and signed receipt delivery remain open.
-
-**M5 drill delivery display.** History shows local saves. The Mesh tab displays outgoing receipt confirmation independently of incoming saves. A completed radio transfer leaves outgoing receipt unconfirmed until a matching durable ACK arrives. Server acceptance is unavailable for the drill. Durable outbox status and verified server acceptance still depend on M3 and M4.
-
-**M6 recovery and accessibility.** The Android UI offers permission retries and settings shortcuts, GPS recovery, explicit SOS save retry, and reconnect or retry actions for an unconfirmed drill. The README includes offline TalkBack and device recovery checks. Physical checks and pending-upload recovery remain open. Upload recovery depends on the M4 sync path.
-
-**M7 staging status lookup.** An enrolled Android device can request a short-lived device token and use the origin status endpoint to look up its own staged incident by message ID. The panel preserves the last known result during a failed refresh. Automatic refresh on reconnect and status integration with SOS History depend on M4 sync. Live staging and the three-phone end-to-end exercise remain open.
+Live operator acknowledgement remains pending. Configure the staging OIDC provider and operator, acknowledge a synthetic incident through the operator API, and verify the origin phone shows **Acknowledged by operator**.
 
 ## Project references
 
@@ -65,3 +67,5 @@ The design package is in `docs/`, with 17 diagrams available as editable DOT, SV
 - [API contract](docs/api/openapi.yaml) and [security design](docs/13-security-and-privacy.md)
 - [Mesh protocol](docs/08-mesh-networking-protocol.md) and [competition demo](docs/18-competition-demo-plan.md)
 - [Android transport demo](android/README.md)
+- [Queued SOS relay plan and flow diagrams](docs/19-queued-sos-relay.md)
+- [Render and Neon deployment guide](docs/DEPLOYMENT.md)

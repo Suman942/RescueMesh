@@ -22,6 +22,8 @@ After enrollment, saving a new test SOS also saves its signed, encrypted envelop
 
 The **Drill delivery** panel shows incoming local saves and outgoing peer confirmations separately. If a connection closes before confirmation, the outgoing receipt stays unconfirmed. Server acceptance is unavailable for this drill.
 
+The receiver's **History** shows **Received from [peer name]**, using the name advertised during Nearby pairing. Once the receiver confirms the new drill, the sender also saves it to **History** with **Received and saved by [peer name]**. These practice entries stay outside the SOS outbox.
+
 ### M7 staging incident status
 
 On an enrolled origin phone, open **Mesh → Staging incident status**, enter the message ID of an incident already submitted under that device identity, and tap **Refresh incident status**. After an operator acknowledges the incident on staging, refresh again to see **Acknowledged by operator**. Turn off internet access and retry to check that the last known result remains visible. The panel uses the authenticated origin status response. It does not create an incident or validate the signed delivery receipt.

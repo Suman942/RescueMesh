@@ -5,9 +5,16 @@ import java.util.UUID
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.rescuemesh.sdk.MeshTransport
 import org.rescuemesh.sdk.PeerPhase
 import org.rescuemesh.sdk.TransportEvent
@@ -19,15 +26,18 @@ sealed interface MeshFeedback {
 
 internal enum class DrillSendPhase { WAITING, SAVED_BY_PEER }
 internal enum class DrillReceipt { SAVED_LOCALLY, SAVE_FAILED }
+internal enum class RelayPreparation { NEEDS_SETUP, PREPARING, READY, FAILED }
 
 internal data class DrillDelivery(val peerId: String, val peerName: String, val phase: DrillSendPhase)
 
 internal class MeshSessionViewModel(
     private val transport: MeshTransport,
     val displayName: String,
+    private val relay: QueuedSosRelay? = null,
+    private val sentDrillStore: ReceivedDemoSosStore = ReceivedDemoSosStore { true },
     private val receivedStore: ReceivedDemoSosStore,
 ) : ViewModel() {
-    private data class PendingDemo(val peerId: String, val frame: DemoSosFrame)
+    private data class PendingDemo(val peerId: String, val peerName: String, val frame: DemoSosFrame)
 
     private var pendingDemo: PendingDemo? = null
     val state = transport.state
@@ -37,17 +47,72 @@ internal class MeshSessionViewModel(
     val delivery = mutableDelivery.asStateFlow()
     private val mutableReceipt = MutableStateFlow<DrillReceipt?>(null)
     val receipt = mutableReceipt.asStateFlow()
+    private val mutableRelayPreparation = MutableStateFlow(RelayPreparation.NEEDS_SETUP)
+    val relayPreparation = mutableRelayPreparation.asStateFlow()
+    val relayInboxSize = (relay?.observeInboxSize() ?: flowOf(0))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val acceptedRelayCount = (relay?.observeAcceptedSize() ?: flowOf(0))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    private var relayCredentials: RelayCredentials? = null
 
     init {
         viewModelScope.launch {
             transport.events.collect { event ->
                 when (event) {
                     is TransportEvent.Error -> mutableFeedback.value = MeshFeedback.TransportError(event.message)
-                    is TransportEvent.Received -> receiveDemo(event.peerId, event.bytes)
+                    is TransportEvent.Received -> {
+                        if (event.bytes.firstOrNull() == '{'.code.toByte() && relay != null) {
+                            runRelay { relay.receive(event, relayCredentials) }
+                        } else {
+                            receiveDemo(event.peerId, event.bytes)
+                        }
+                    }
                     is TransportEvent.Sent -> Unit
                 }
             }
         }
+        if (relay != null) {
+            viewModelScope.launch { loadRelayCredentials() }
+            viewModelScope.launch {
+                transport.state.collectLatest { state ->
+                    if (state.peers.none { it.link != null }) {
+                        relay.tick(null)
+                        return@collectLatest
+                    }
+                    while (true) {
+                        runRelay { relay.tick(relayCredentials) }
+                        delay(2_000)
+                    }
+                }
+            }
+        }
+    }
+
+    fun prepareRelay() {
+        val client = relay ?: return
+        if (relayPreparation.value == RelayPreparation.PREPARING) return
+        mutableRelayPreparation.value = RelayPreparation.PREPARING
+        viewModelScope.launch {
+            if (runRelay { client.prepare() }) loadRelayCredentials()
+            else mutableRelayPreparation.value = RelayPreparation.FAILED
+        }
+    }
+
+    private suspend fun loadRelayCredentials() {
+        if (!runRelay { relayCredentials = withContext(Dispatchers.IO) { relay?.cachedCredentials() } }) {
+            relayCredentials = null
+        }
+        mutableRelayPreparation.value = if (relayCredentials == null) RelayPreparation.NEEDS_SETUP
+        else RelayPreparation.READY
+    }
+
+    private suspend fun runRelay(action: suspend () -> Unit): Boolean = try {
+        action()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
     }
 
     fun start() {
@@ -79,7 +144,7 @@ internal class MeshSessionViewModel(
     fun sendDemo(peerId: String, category: SosCategory) {
         val peer = state.value.peers.firstOrNull { it.id == peerId && it.phase == PeerPhase.CONNECTED } ?: return
         val pending = pendingDemo?.takeIf { it.peerId == peerId && it.frame.category == category }
-            ?: PendingDemo(peerId, DemoSosFrame(UUID.randomUUID(), acknowledgement = false, category = category))
+            ?: PendingDemo(peerId, peer.displayName, DemoSosFrame(UUID.randomUUID(), acknowledgement = false, category = category))
         pendingDemo = pending
         mutableDelivery.value = DrillDelivery(peerId, peer.displayName, DrillSendPhase.WAITING)
         transport.send(peerId, pending.frame.encode())
@@ -91,24 +156,27 @@ internal class MeshSessionViewModel(
     }
 
     private suspend fun receiveDemo(peerId: String, bytes: ByteArray) {
-        if (!isConnected(peerId)) return
+        val peer = state.value.peers.firstOrNull { it.id == peerId && it.phase == PeerPhase.CONNECTED } ?: return
         val frame = DemoSosFrame.decode(bytes) ?: return
         if (frame.acknowledgement) {
             val pending = pendingDemo
             if (pending?.peerId == peerId && pending.frame.copy(acknowledgement = true) == frame) {
-                pendingDemo = null
-                mutableDelivery.value = mutableDelivery.value?.copy(phase = DrillSendPhase.SAVED_BY_PEER)
+                val saved = persistDrill(sentDrillStore, pending.frame.toHistoryEntry(Instant.now())
+                    .copy(drillSavedBy = pending.peerName))
+                if (pendingDemo === pending) {
+                    if (saved) {
+                        pendingDemo = null
+                        mutableDelivery.value = mutableDelivery.value?.copy(phase = DrillSendPhase.SAVED_BY_PEER)
+                    } else {
+                        mutableFeedback.value = MeshFeedback.TransportError("Could not save the drill confirmation. Retry the drill.")
+                    }
+                }
             }
             return
         }
 
-        val persisted = try {
-            receivedStore.persist(frame.toHistoryEntry(Instant.now()))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
+        val persisted = persistDrill(receivedStore, frame.toHistoryEntry(Instant.now())
+            .copy(drillReceivedFrom = peer.displayName))
         if (!isConnected(peerId)) return
         if (persisted) {
             transport.send(peerId, frame.copy(acknowledgement = true).encode())
@@ -116,6 +184,14 @@ internal class MeshSessionViewModel(
         } else {
             mutableReceipt.value = DrillReceipt.SAVE_FAILED
         }
+    }
+
+    private suspend fun persistDrill(store: ReceivedDemoSosStore, entry: TestSos): Boolean = try {
+        store.persist(entry)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
     }
 
     private fun isConnected(peerId: String) =

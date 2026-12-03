@@ -497,19 +497,25 @@ private fun HistoryEntry(
             Text(localTime(entry.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (entry.note.isNotEmpty()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
             entry.location?.let { LocationDetails(it) }
+            val status = when {
+                entry.drillSavedBy != null -> stringResource(R.string.mesh_demo_saved_peer, entry.drillSavedBy)
+                entry.drillReceivedFrom != null -> stringResource(R.string.mesh_demo_received_from, entry.drillReceivedFrom)
+                entry.acceptedByStaging -> stringResource(R.string.staging_upload_accepted)
+                entry.queuedForMesh -> stringResource(R.string.sos_queued_for_mesh)
+                else -> stringResource(R.string.saved_in_demo)
+            }
             Text(
-                stringResource(when {
-                    entry.acceptedByStaging -> R.string.staging_upload_accepted
-                    entry.queuedForMesh -> R.string.sos_queued_for_mesh
-                    else -> R.string.saved_in_demo
-                }),
+                status,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
-            if (entry.acceptedByStaging) {
+            if (entry.acceptedByStaging || entry.receivedByPeer) {
                 SelectionContainer {
                     Text(stringResource(R.string.staging_upload_message_id, entry.id.toString()))
                 }
+            }
+            if (entry.receivedByPeer) {
+                Text(stringResource(R.string.sos_received_by_peer), style = MaterialTheme.typography.labelLarge)
             }
             if (entry.queuedForMesh) {
                 val current = stagingUpload.requestId == entry.id

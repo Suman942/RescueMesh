@@ -9,6 +9,7 @@ import java.net.URI
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
+import java.security.PrivateKey
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.time.OffsetDateTime
@@ -27,6 +28,36 @@ internal class DeviceEnrollment(context: Context) {
     fun saved(): EnrollmentStatus.Enrolled? = preferences.getString(REGISTRATION, null)?.let {
         val stored = JSONObject(it)
         EnrollmentStatus.Enrolled(stored.getString("baseUrl"), stored.getString("certExpiresAt"))
+    }
+
+    fun relayCredentials(): RelayCredentials? {
+        val stored = preferences.getString(REGISTRATION, null) ?: return null
+        val registration = JSONObject(stored)
+        val trust = registration.optJSONObject("peerTrust") ?: return null
+        return relayCredentials(registration, trust)
+    }
+
+    suspend fun prepareRelay() = withContext(Dispatchers.IO) {
+        val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
+        val base = validatedBase(registration.getString("baseUrl"))
+        val trust = request(base, "/v1/device-auth/peer-trust", 200)
+        relayCredentials(registration, trust)
+        registration.put("peerTrust", trust)
+        check(preferences.edit().putString(REGISTRATION, registration.toString()).commit())
+    }
+
+    private fun relayCredentials(registration: JSONObject, trust: JSONObject): RelayCredentials {
+        val verifier = RelayTrust(
+            trust.getString("issuer"), trust.getJSONObject("signingPublicJwk"),
+            UUID.fromString(registration.getString("realmId")),
+        )
+        val certificate = registration.getString("deviceCertificate")
+        val identity = verifier.verifyCertificate(certificate, Instant.now())
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val jwk = publicKeyJwk(store)
+        require(identity.deviceId.toString() == registration.getString("deviceId") &&
+            identity.keyId == DeviceProof.keyId(jwk.getString("x"), jwk.getString("y")))
+        return RelayCredentials(verifier, certificate, identity, store.getKey(KEY_ALIAS, null) as PrivateKey)
     }
 
     suspend fun sealForOutbox(sos: TestSos): ByteArray? = withContext(Dispatchers.IO) {
@@ -102,8 +133,9 @@ internal class DeviceEnrollment(context: Context) {
         if (decoded !is FrameDecodeResult.Decoded) throw UnavailableQueuedSos()
         val envelope = decoded.frame.envelope
         val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
-        require(envelope.messageId == id && envelope.hopCount == 0)
-        require(envelope.originDeviceId.toString() == registration.getString("deviceId"))
+        require(envelope.messageId == id)
+        val ownSos = envelope.originDeviceId.toString() == registration.getString("deviceId")
+        require(envelope.hopCount == if (ownSos) 0 else 1)
         require(envelope.realmId.toString() == registration.getString("realmId"))
         val base = validatedBase(registration.getString("baseUrl"))
         val requestBody = JSONObject(bytes.decodeToString()).getJSONObject("envelope")

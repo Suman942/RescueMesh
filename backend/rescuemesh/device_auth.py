@@ -44,6 +44,11 @@ class EncryptionJwk(PublicJwk):
     kid: str
 
 
+class PeerTrust(BaseModel):
+    issuer: str
+    signingPublicJwk: EncryptionJwk
+
+
 class ChallengeRequest(Input):
     purpose: Literal["enroll", "token"]
     deviceId: UUID
@@ -93,6 +98,16 @@ def database(request: Request) -> Engine:
 
 Credentials = Annotated[DeviceCredentials, Depends(credentials)]
 Database = Annotated[Engine, Depends(database)]
+
+
+@router.get("/device-auth/peer-trust", operation_id="getPeerTrust")
+def peer_trust(config: Credentials) -> PeerTrust:
+    return PeerTrust(
+        issuer=config.issuer,
+        signingPublicJwk=EncryptionJwk(
+            **public_jwk(config.signing_key.public_key()), kid=config.signing_key_id,
+        ),
+    )
 
 
 def reject_proof() -> DeviceAuthError:

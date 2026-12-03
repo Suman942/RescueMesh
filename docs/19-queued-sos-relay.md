@@ -53,9 +53,9 @@ See the [mesh protocol](08-mesh-networking-protocol.md) for frame fields and bou
 flowchart TD
     A["A saves a test SOS"] --> Q["Encrypted envelope waits in A's Room outbox"]
     Q -->|"Direct staging test · implemented"| D["A comes online and WorkManager uploads the saved SOS"]
-    Q -->|"Offline relay · planned"| B["Authenticated B commits the same encrypted envelope"]
-    B -->|"Durable peer acknowledgement · planned"| P["A shows Received by a peer"]
-    B -->|"Gateway forwarding · planned"| G["B or a later relay uploads when online"]
+    Q -->|"First-hop offline relay"| B["Authenticated B commits the same encrypted envelope"]
+    B -->|"Durable peer acknowledgement"| P["A shows Received by a peer"]
+    B -->|"B reconnects to internet"| G["B uploads the original SOS when online"]
     D --> S["Staging checks the origin signature and stores one incident"]
     G --> S
     S --> R["Server returns receipt for that message ID and digest"]
@@ -68,7 +68,15 @@ For the direct staging test, enroll A, save a fresh synthetic SOS while offline,
 
 After **Accepted by staging** appears, copy the SOS message ID from History and check **Mesh → Staging incident status** while online. An authorized operator must acknowledge the incident separately before that status can appear. The direct staging test records an authenticated HTTPS response. Before relaying server receipts between phones, provision the receipt verification key and verify the detached signature independently.
 
-## Verified checkpoints
+## First-hop relay test
+
+Deploy the backend version that provides `GET /v1/device-auth/peer-trust` and install the matching Android APK on both enrolled phones. They must have invitations from the same exercise realm. While online, on both phones open **Mesh → Queued SOS relay → Prepare offline relay**. The app fetches the verifier over its enrolled HTTPS origin and checks its own certificate against that verifier before persisting it.
+
+Disconnect both phones from the internet with peer radios enabled, then save a fresh synthetic SOS on A. Start Mesh and pair the phones. After the offline nonce and link-binding proofs pass, A sends the original envelope automatically. B stores its encrypted copy before sending a matching acknowledgement. Open A's History to see **Received by a peer**, and open B's **Queued SOS relay** to see its saved count. Restart B while offline to verify the count persists. Reconnect only B to the internet to verify it uploads the original envelope and shows a staging acceptance count. The two phones can attempt upload independently, and staging deduplicates by the original message ID and immutable digest.
+
+The first-hop relay retains encrypted payloads until expiry, caps the inbox at 256 active entries, and accepts an identical retry without adding a copy. Delayed A–B–C forwarding and mesh propagation of signed server receipts remain separate phases.
+
+## Previously verified checkpoints
 
 - The two-phone offline practice drill passed. A showed that B saved the Supplies drill, and B still displayed it after a force-stop and restart.
 - Staging enrollment and offline SOS persistence passed on a physical phone.

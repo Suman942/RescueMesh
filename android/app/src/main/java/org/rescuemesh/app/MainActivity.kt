@@ -116,6 +116,12 @@ class MainActivity : ComponentActivity() {
                             enrollmentContent = {
                                 val status by enrollment.status.collectAsStateWithLifecycle()
                                 EnrollmentPanel(status, enrollment::enroll)
+                                if (status is EnrollmentStatus.Enrolled) {
+                                    val preparation by mesh.relayPreparation.collectAsStateWithLifecycle()
+                                    val received by mesh.relayInboxSize.collectAsStateWithLifecycle()
+                                    val accepted by mesh.acceptedRelayCount.collectAsStateWithLifecycle()
+                                    RelayStatusPanel(preparation, received, accepted, mesh::prepareRelay)
+                                }
                             },
                             incidentContent = {
                                 val registration by enrollment.status.collectAsStateWithLifecycle()
@@ -144,10 +150,13 @@ class MainActivity : ComponentActivity() {
 private val MeshSessionViewModelFactory = viewModelFactory {
     initializer {
         val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
+        val transport = NearbyMeshTransport(app, TRANSPORT_DEMO_SERVICE_ID, MeshEnvelopeCodec.MAX_FRAME_BYTES)
         MeshSessionViewModel(
-            NearbyMeshTransport(app, TRANSPORT_DEMO_SERVICE_ID, MeshEnvelopeCodec.MAX_FRAME_BYTES),
+            transport,
             app.getString(R.string.mesh_device_alias, Random.nextInt(1000, 10000)),
-            app.sosRepository,
+            relay = QueuedSosRelay(transport, DeviceEnrollment(app), app.sosRepository),
+            sentDrillStore = app.sosRepository,
+            receivedStore = app.sosRepository,
         )
     }
 }

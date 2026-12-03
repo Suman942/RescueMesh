@@ -123,14 +123,20 @@ class NearbyMeshTransport(
         }
     }
 
-    override fun send(peerId: String, bytes: ByteArray) {
+    override fun send(peerId: String, bytes: ByteArray) = sendPayload(peerId, null, bytes)
+
+    override fun sendBound(peerId: String, link: PeerLink, bytes: ByteArray) = sendPayload(peerId, link, bytes)
+
+    private fun sendPayload(peerId: String, link: PeerLink?, bytes: ByteArray) {
         if (bytes.isEmpty() || bytes.size > maxPayloadBytes) {
             mutableEvents.tryEmit(TransportEvent.Error("Payload must contain 1–$maxPayloadBytes bytes."))
             return
         }
         val copy = bytes.copyOf()
         withSession {
-            if (peers[peerId]?.phase != PeerPhase.CONNECTED) {
+            val peer = peers[peerId]
+            if (link != null && peer?.link !== link) return@withSession
+            if (peer?.phase != PeerPhase.CONNECTED) {
                 report("Connect to the peer before sending.")
                 return@withSession
             }

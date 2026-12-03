@@ -82,6 +82,7 @@ class MeshSessionViewModelTest {
         val viewModel = MeshSessionViewModel(transport, "Phone 1234") {
             assertEquals(frame.id, it.id)
             assertEquals(SosCategory.EVACUATION, it.category)
+            assertEquals("Peer", it.drillReceivedFrom)
             assertNull(it.location)
             committed.await()
         }
@@ -101,7 +102,12 @@ class MeshSessionViewModelTest {
     fun retryReusesIdAndOnlyMatchingPeerAckCompletesDelivery() = runTest {
         val transport = FakeTransport()
         transport.markConnected()
-        val viewModel = MeshSessionViewModel(transport, "Phone 1234") { false }
+        val savedDrills = mutableListOf<TestSos>()
+        val commit = CompletableDeferred<Boolean>()
+        val viewModel = MeshSessionViewModel(transport, "Phone 1234", sentDrillStore = {
+            savedDrills += it
+            commit.await()
+        }) { false }
         runCurrent()
 
         viewModel.sendDemo("peer", SosCategory.SUPPLIES)
@@ -113,10 +119,21 @@ class MeshSessionViewModelTest {
         val ack = frame.copy(acknowledgement = true)
         transport.events.emit(TransportEvent.Received("other", ack.encode()))
         runCurrent()
+        assertEquals(emptyList<TestSos>(), savedDrills)
         assertEquals(DrillSendPhase.WAITING, viewModel.delivery.value?.phase)
         transport.events.emit(TransportEvent.Received("peer", ack.encode()))
         runCurrent()
+        assertEquals(frame.id, savedDrills.single().id)
+        assertEquals(SosCategory.SUPPLIES, savedDrills.single().category)
+        assertEquals("Peer", savedDrills.single().drillSavedBy)
+        assertEquals(false, savedDrills.single().queuedForMesh)
+        assertEquals(DrillSendPhase.WAITING, viewModel.delivery.value?.phase)
+        commit.complete(true)
+        runCurrent()
         assertEquals(DrillSendPhase.SAVED_BY_PEER, viewModel.delivery.value?.phase)
+        transport.events.emit(TransportEvent.Received("peer", ack.encode()))
+        runCurrent()
+        assertEquals(1, savedDrills.size)
     }
 
     @Test

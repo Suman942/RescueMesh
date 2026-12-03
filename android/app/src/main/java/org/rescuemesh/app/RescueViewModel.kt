@@ -28,6 +28,9 @@ data class TestSos(
     val location: SosLocation? = null,
     val queuedForMesh: Boolean = false,
     val acceptedByStaging: Boolean = false,
+    val receivedByPeer: Boolean = false,
+    val drillSavedBy: String? = null,
+    val drillReceivedFrom: String? = null,
 )
 
 data class RescueUiState(

@@ -73,6 +73,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /v1/device-auth/peer-trust:
+    get:
+      operationId: getPeerTrust
+      summary: Return the public device certificate verifier from the trusted staging origin
+      security: []
+      responses:
+        '200':
+          description: Staging issuer and P-256 certificate signing public key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, signingPublicJwk]
+                properties:
+                  issuer:
+                    type: string
+                  signingPublicJwk:
+                    type: object
+                    required: [kty, crv, x, 'y', kid]
+                    properties:
+                      kty: {type: string, enum: [EC]}
+                      crv: {type: string, enum: [P-256]}
+                      x: {type: string}
+                      'y': {type: string}
+                      kid: {type: string}
+        '503':
+          description: Device credentials are unavailable
   /v1/device-auth/challenges:
     post:
       operationId: requestDeviceChallenge

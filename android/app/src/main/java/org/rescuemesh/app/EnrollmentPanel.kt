@@ -72,3 +72,28 @@ internal fun EnrollmentPanel(status: EnrollmentStatus, onEnroll: (String, String
         }
     }
 }
+
+@Composable
+internal fun RelayStatusPanel(preparation: RelayPreparation, received: Int, accepted: Int, onPrepare: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.relay_title), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(when (preparation) {
+                RelayPreparation.NEEDS_SETUP -> R.string.relay_setup_help
+                RelayPreparation.PREPARING -> R.string.relay_preparing
+                RelayPreparation.READY -> R.string.relay_ready
+                RelayPreparation.FAILED -> R.string.relay_setup_failed
+            }),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (preparation != RelayPreparation.READY) {
+            Button(onClick = onPrepare, enabled = preparation != RelayPreparation.PREPARING) {
+                Text(stringResource(R.string.relay_prepare))
+            }
+        }
+        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.relay_received_count, received, received))
+        if (accepted > 0) {
+            Text(androidx.compose.ui.res.pluralStringResource(R.plurals.relay_accepted_count, accepted, accepted))
+        }
+    }
+}

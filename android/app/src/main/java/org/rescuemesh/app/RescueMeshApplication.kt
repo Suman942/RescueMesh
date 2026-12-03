@@ -12,6 +12,9 @@ import org.rescuemesh.app.data.GpsLocationSource
 import org.rescuemesh.app.data.AddSosLocationMigration
 import org.rescuemesh.app.data.AddSosOutboxMigration
 import org.rescuemesh.app.data.AddStagingReceiptMigration
+import org.rescuemesh.app.data.AddPeerRelayMigration
+import org.rescuemesh.app.data.AddDrillReceiptMigration
+import org.rescuemesh.app.data.AddDrillSenderMigration
 import org.rescuemesh.app.data.RoomSosRepository
 
 class RescueMeshApplication : Application() {
@@ -22,7 +25,10 @@ class RescueMeshApplication : Application() {
 
     internal val sosRepository: RoomSosRepository by lazy {
         val database = Room.databaseBuilder(this, RescueDatabase::class.java, "rescuemesh.db")
-            .addMigrations(AddSosLocationMigration, AddSosOutboxMigration, AddStagingReceiptMigration)
+            .addMigrations(
+                AddSosLocationMigration, AddSosOutboxMigration, AddStagingReceiptMigration,
+                AddPeerRelayMigration, AddDrillReceiptMigration, AddDrillSenderMigration,
+            )
             .build()
         RoomSosRepository(database.testSosDao(), enrollment::sealForOutbox)
     }

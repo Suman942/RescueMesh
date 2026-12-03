@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun EnrollmentPanel(status: EnrollmentStatus, onEnroll: (String, String) -> Unit) {
-    var server by rememberSaveable { mutableStateOf("") }
+    val defaultServer = stringResource(R.string.default_staging_url)
+    var server by rememberSaveable { mutableStateOf(defaultServer) }
     var invitation by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.enrollment_title), style = MaterialTheme.typography.titleLarge)

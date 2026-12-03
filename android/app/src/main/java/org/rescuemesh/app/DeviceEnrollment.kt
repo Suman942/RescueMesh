@@ -161,7 +161,7 @@ internal class DeviceEnrollment(context: Context) {
             connection.instanceFollowRedirects = false
             connection.requestMethod = if (body == null) "GET" else "POST"
             connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
+            connection.readTimeout = 75_000
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")

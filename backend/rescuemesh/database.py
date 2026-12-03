@@ -17,7 +17,9 @@ def database_url() -> URL:
 def create_database_engine(url: URL) -> Engine:
     return create_engine(
         url,
+        pool_size=2,
+        max_overflow=2,
         pool_pre_ping=True,
-        pool_timeout=2,
-        connect_args={"connect_timeout": 2, "options": "-c statement_timeout=2000"},
+        pool_timeout=5,
+        connect_args={"connect_timeout": 10, "options": "-c statement_timeout=2000"},
     )

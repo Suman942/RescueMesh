@@ -6,6 +6,7 @@ COPY rescuemesh ./rescuemesh
 RUN pip install --no-cache-dir .
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY start.sh ./start.sh
 
-USER 10001
-CMD ["uvicorn", "rescuemesh.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+USER 10001:1000
+CMD ["/bin/sh", "/app/start.sh"]

@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: rescuemesh-api
+    runtime: docker
+    plan: free
+    region: virginia
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/live
+    autoDeployTrigger: "off"
+    envVars:
+      - key: RESCUEMESH_DATABASE_URL
+        sync: false
+      - key: RESCUEMESH_MIGRATE_ON_START
+        value: "true"
+      - key: RESCUEMESH_DEVICE_ISSUER
+        value: rescuemesh-render-staging
+      - key: RESCUEMESH_DEVICE_SIGNING_KEY_FILE
+        value: /etc/secrets/device-signing.pem
+      - key: RESCUEMESH_SOS_ENCRYPTION_KEY_FILE
+        value: /etc/secrets/sos-encryption.pem
+      - key: RESCUEMESH_SOS_ENCRYPTION_EXPIRES_AT
+        sync: false
+      - key: RESCUEMESH_RECEIPT_SIGNING_KEY_FILE
+        value: /etc/secrets/receipt-signing.pem

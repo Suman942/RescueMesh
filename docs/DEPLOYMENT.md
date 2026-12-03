@@ -1,0 +1,83 @@
+# Deploy RescueMesh on Render and Neon
+
+This setup uses one Render Free Docker web service and the existing Neon **RescueMesh → production** branch in AWS Ohio. Select **Virginia** on Render. Expected hosting cost is **$0 per month within the free allowances**. Keep both services on their Free plans and review usage in each dashboard.
+
+```mermaid
+flowchart LR
+    A[Android phone A] <-->|Offline practice drill| B[Android phone B]
+    A -->|HTTPS enrollment and status lookup| API[Render Free · FastAPI and Uvicorn]
+    API -->|Verified TLS · SQLAlchemy and Psycopg| DB[Neon PostgreSQL · production]
+    Git[GitHub · RescueMesh] -->|Docker build| API
+```
+
+## Neon connection
+
+1. In the [Neon Console](https://console.neon.tech/), open **RescueMesh**, select **Connect**, and choose the existing **production** branch, database, and a role with permission to manage the RescueMesh schema.
+2. Turn **Connection pooling** off in the connection dialog to obtain the direct endpoint. Copy the connection string privately. Keep its percent-encoded credentials and other URL parameters. Change the scheme from `postgresql://` to `postgresql+psycopg://`, set `sslmode=verify-full`, and add `sslrootcert=system`. Enter the result only in Render's environment editor. Keep `channel_binding=require` if Neon supplies it.
+3. Render uses one Uvicorn worker with a small SQLAlchemy pool of two retained connections and two overflow connections. The app checks connections before reuse and can reconnect after Neon wakes. The migration uses a separate, unpooled connection. PostgreSQL stays on Neon and credentials stay on the backend.
+
+## Render service
+
+1. In the [Render Dashboard](https://dashboard.render.com/), select **New → Web Service**, connect the existing GitHub repository **Suman942/RescueMesh**, and select the `codex/render-neon` branch.
+2. Select **Docker**, **Virginia**, and **Free**. Set **Root Directory** to `backend`, **Dockerfile Path** to `./Dockerfile`, **Docker Build Context Directory** to `.`, and **Health Check Path** to `/health/live`. Leave **Docker Command** and **Pre-Deploy Command** empty. Disable automatic deploys if you want to deploy only after reviewing a change. The repository also provides [a Blueprint](../render.yaml) for these settings. If creating the service via Blueprint, add the three Secret Files in the service dashboard before the first successful startup.
+3. In **Advanced → Environment Variables** and **Secret Files**, configure the entries below. Use three separate P-256 private PEM files. Store a secure copy outside the repository so redeploys keep the same signing and encryption identity.
+
+- `RESCUEMESH_DATABASE_URL` is the Neon SQLAlchemy URL prepared above.
+- `RESCUEMESH_MIGRATE_ON_START` is `true`.
+- `RESCUEMESH_DEVICE_ISSUER` is a stable issuer identifier such as `rescuemesh-render-staging`.
+- `RESCUEMESH_DEVICE_SIGNING_KEY_FILE` is `/etc/secrets/device-signing.pem`. Add a Secret File named `device-signing.pem`.
+- `RESCUEMESH_SOS_ENCRYPTION_KEY_FILE` is `/etc/secrets/sos-encryption.pem`. Add a Secret File named `sos-encryption.pem`.
+- `RESCUEMESH_SOS_ENCRYPTION_EXPIRES_AT` is a future ISO 8601 time including the time zone. Set it beyond the planned exercise window.
+- `RESCUEMESH_RECEIPT_SIGNING_KEY_FILE` is `/etc/secrets/receipt-signing.pem`. Add a Secret File named `receipt-signing.pem`.
+
+Operator access additionally requires all seven settings below and a confidential OIDC client configured for Authorization Code with PKCE S256 and `client_secret_basic`. Register the exact Render HTTPS URL plus `/auth/callback` as its redirect URI. You can leave all seven absent while testing device enrollment and the outbox.
+
+- `RESCUEMESH_OIDC_ISSUER`
+- `RESCUEMESH_OIDC_AUTHORIZATION_URL`
+- `RESCUEMESH_OIDC_TOKEN_URL`
+- `RESCUEMESH_OIDC_JWKS_URL`
+- `RESCUEMESH_OIDC_CLIENT_ID`
+- `RESCUEMESH_OIDC_CLIENT_SECRET`
+- `RESCUEMESH_OIDC_CALLBACK_URL`
+
+4. Deploy and watch **Logs**. The Docker entry point runs `alembic upgrade head`, then starts Uvicorn on `0.0.0.0:$PORT` with request access logs disabled. The migration serializes overlapping starts with a PostgreSQL transaction lock. It applies pending upgrades without resetting the database. Local Docker Compose still uses its separate migration container.
+5. Copy the actual **HTTPS URL** from the service overview. Verify `/health/live` and `/health/ready` both return HTTP 200. Open `/docs` for Swagger. The readiness check queries Neon. The Render liveness probe leaves Neon idle when there are no requests.
+
+## Migration and invitation verification
+
+From `backend/`, in the existing backend virtual environment, supply the same Neon database URL via the environment without displaying it or saving it in shell history. In PowerShell 7, `Read-Host -MaskInput` masks entry. Clear the shell variable after the administrative commands.
+
+```powershell
+$env:RESCUEMESH_DATABASE_URL = Read-Host -MaskInput 'Neon SQLAlchemy URL'
+python -m alembic current
+python -m alembic check
+python -m rescuemesh.create_invite <exercise-realm-uuid>
+Remove-Item Env:RESCUEMESH_DATABASE_URL
+```
+
+The expected revision is `0005 (head)`. The invitation is printed once and expires after 24 hours. Give it only to the intended phone owner. For a new exercise realm, obtain a UUID with `[guid]::NewGuid()`. Use the same realm for the phones and any operator. A test run with pytest uses a disposable database via `RESCUEMESH_TEST_DATABASE_URL`.
+
+## Android staging and hosted smoke checks
+
+1. From `android/`, run `./gradlew.bat :app:assembleDebug "-PrescueMeshStagingUrl=$stagingUrl"` in PowerShell, where `$stagingUrl` is the verified HTTPS origin without a path. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A build without the property retains the editable enrollment form with an empty default.
+2. Open `/health/ready` on the phone before enrolling. Open **Mesh → Staging device enrollment**, check the HTTPS URL, paste the invitation, and verify that the panel says **Enrolled at**. If a submission times out after the server might have accepted it, check enrollment with the operator before requesting another invitation.
+3. Disable internet, save an **Evacuation** test SOS, and check **Queued locally for mesh delivery** in History. Restart the app and confirm the same entry remains. Repeat the independent two-phone drill offline.
+4. For hosted API sync, use signed and encrypted **synthetic** fixtures following [the API contract](api/openapi.yaml) and [the local integration suite](../backend/tests/test_device_auth.py). Get a device token, submit through `/v1/sos` or `/v1/sync`, and repeat the same signed envelope. Check that both accepted submissions identify the same incident and signed receipt and that an unauthorized request is rejected. Android forwarding and automatic gateway sync remain separate work.
+5. For operator verification, configure OIDC and provision the operator with `python -m rescuemesh.provision_operator <subject> <realm-uuid> operator`. Sign in at `/auth/login`, confirm the realm using `/v1/operators/me`, and use the incident version and CSRF token to acknowledge a synthetic incident. Confirm the origin status and check that a stale version or cross-realm request cannot update it. [Backend API usage](../backend/README.md)
+6. Leave the deployment idle long enough for Render and Neon to sleep. Open `/health/ready` again and allow up to about a minute for Render. Check the same incident and receipt after waking, or restart the service and repeat the persistence check.
+
+## Free-tier limits and troubleshooting
+
+- Render provides 750 free instance hours per workspace per calendar month. A free web service sleeps after 15 minutes without inbound traffic and can take about a minute to wake. Free services lack persistent disks and dashboard shells. Review bandwidth and build allowances and avoid always-on keepalive requests. [Render free tier](https://render.com/docs/free)
+- Neon's current Free allowance includes 100 CU-hours per project per month and 1 GB of database storage per project. Check scale-to-zero behavior and current consumption in the project dashboard before rehearsing. [Neon Free plan](https://neon.com/blog/neon-free-plan-1-gb-per-project)
+- If the deploy fails before startup, inspect the build context, the Neon URL scheme and TLS parameters, and whether the Render Secret File names match the configured paths. Open `/health/ready` after a cold start if liveness is up and the database is still waking. A persistent readiness error warrants checking connectivity and Neon usage.
+- If a migration fails, check the selected branch and role, inspect `alembic current`, and resolve the error before retrying. Preserve the existing schema and data. Run upgrades against the intended staging database only.
+- If enrollment returns a credentials error, check the three key files and expiry, verify the service's precise HTTPS origin, and issue invitations against the same Neon branch. Android allows a longer read timeout for first requests after a cold start. Wake the service before starting the live demo.
+
+## Competition checklist
+
+- Confirm both dashboards still show Free and the backend is at migration `0005`.
+- Open readiness and Swagger on the demo network. Pre-enroll phones while online and keep one unused invitation available.
+- Use synthetic SOS details. Verify offline queueing after restart and demonstrate the independent two-phone drill.
+- Verify duplicate API submissions, operator acknowledgement, and origin status when those live integrations have been exercised.
+- Record the exact build, verified HTTPS origin, and which parts of the flow were exercised live.

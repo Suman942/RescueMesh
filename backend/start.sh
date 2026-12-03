@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+if [ "${RESCUEMESH_MIGRATE_ON_START:-false}" = "true" ]; then
+    alembic upgrade head
+fi
+
+exec uvicorn rescuemesh.main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1 --no-access-log

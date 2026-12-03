@@ -1,5 +1,5 @@
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, pool, text
 
 from rescuemesh.database import database_url
 from rescuemesh import operator_models, sos_models  # Register tables for Alembic.
@@ -17,12 +17,13 @@ def run_migrations() -> None:
             context.run_migrations()
         return
 
-    engine = create_engine(url, poolclass=pool.NullPool, connect_args={"connect_timeout": 5})
+    engine = create_engine(url, poolclass=pool.NullPool, connect_args={"connect_timeout": 10})
     try:
-        with engine.connect() as connection:
+        with engine.begin() as connection:
+            # Render can overlap container starts during a redeploy.
+            connection.execute(text("SELECT pg_advisory_xact_lock(1935761517, 1)"))
             context.configure(connection=connection, target_metadata=metadata)
-            with context.begin_transaction():
-                context.run_migrations()
+            context.run_migrations()
     finally:
         engine.dispose()
 

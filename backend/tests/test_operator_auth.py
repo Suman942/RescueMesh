@@ -19,7 +19,6 @@ from sqlalchemy import delete, insert, select, update
 from rescuemesh.database import create_database_engine, database_url
 from rescuemesh.device_auth import DeviceAuthError
 from rescuemesh.device_credentials import base64url, digest
-from rescuemesh.local_admin import password_fields
 from rescuemesh.main import app
 from rescuemesh.models import devices
 from rescuemesh.operator_auth import LOGIN_COOKIE, SESSION_COOKIE, OperatorSession
@@ -27,6 +26,7 @@ from rescuemesh.operator_models import (
     LOCAL_ADMIN_EMAIL, LOCAL_ADMIN_ISSUER, local_admin_credentials, login_states,
     operator_sessions, operators, users,
 )
+from rescuemesh.provision_local_admin import bootstrap_from_environment
 from rescuemesh.sos_models import audit_logs, incidents, relay_records, status_history
 
 
@@ -94,16 +94,17 @@ def provision(db, issuer, role="operator"):
 def test_local_admin_must_replace_temporary_password_before_receiving_session(operator_api, monkeypatch):
     client, db, _, _ = operator_api
     monkeypatch.setattr(app.state, "operator_oidc", None)
-    user_id, realm = uuid4(), uuid4()
+    realm = uuid4()
     temporary = "fixture-temporary-password"
     replacement = "fixture-replacement-password"
-    with db.begin() as conn:
-        conn.execute(insert(users).values(id=user_id, issuer=LOCAL_ADMIN_ISSUER, subject=LOCAL_ADMIN_EMAIL))
-        conn.execute(insert(operators).values(user_id=user_id, realm_id=realm, role="admin"))
-        conn.execute(insert(local_admin_credentials).values(
-            user_id=user_id, **password_fields(temporary),
-            temporary_until=datetime.now(UTC) + timedelta(hours=1), failed_attempts=0,
-        ))
+    monkeypatch.setenv("RESCUEMESH_LOCAL_ADMIN_SETUP_PASSWORD", temporary)
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_REALM_ID", str(realm))
+    bootstrap_from_environment()
+    with db.connect() as conn:
+        user_id = conn.execute(select(users.c.id).join(operators).where(
+            users.c.issuer == LOCAL_ADMIN_ISSUER, users.c.subject == LOCAL_ADMIN_EMAIL,
+            operators.c.realm_id == realm,
+        )).scalar_one()
 
     def sign_in(password, **extra):
         return client.post("/auth/local/login", headers={"X-RescueMesh-Login": "1"}, json={
@@ -122,6 +123,9 @@ def test_local_admin_must_replace_temporary_password_before_receiving_session(op
         assert profile["role"] == "admin"
         assert client.get("/v1/incidents").status_code == 200
         assert client.post("/auth/logout", headers={"X-CSRF-Token": profile["csrfToken"]}).status_code == 204
+        monkeypatch.setenv("RESCUEMESH_LOCAL_ADMIN_SETUP_PASSWORD", "different-fixture-setup-password")
+        bootstrap_from_environment()
+        assert sign_in("different-fixture-setup-password").status_code == 401
         assert sign_in(temporary).status_code == 401
         assert sign_in(replacement).status_code == 204
     finally:

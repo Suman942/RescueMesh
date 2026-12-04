@@ -18,6 +18,7 @@ from rescuemesh.database import create_database_engine, database_url
 from rescuemesh.device_auth import DeviceAuthError, router as device_auth_router
 from rescuemesh.device_credentials import DeviceCredentials
 from rescuemesh.incident_queries import router as incident_router
+from rescuemesh.local_admin import router as local_admin_router
 from rescuemesh.operator_auth import OidcSettings, router as operator_router
 from rescuemesh.sos import load_ingestion_keys, router as sos_router
 
@@ -51,6 +52,7 @@ app = FastAPI(title="RescueMesh exercise API", version="0.1.0", lifespan=lifespa
 app.include_router(device_auth_router)
 app.include_router(sos_router)
 app.include_router(operator_router)
+app.include_router(local_admin_router)
 app.include_router(incident_router)
 
 dashboard = Path(os.environ.get("RESCUEMESH_DASHBOARD_DIST", "/app/dashboard"))

@@ -19,6 +19,43 @@ paths:
                 required: [configured]
                 properties:
                   configured: {type: boolean}
+                  localConfigured: {type: boolean}
+  /auth/local/login:
+    post:
+      operationId: signInLocalAdmin
+      summary: Sign in as the pre-provisioned local administrator
+      security: []
+      parameters:
+        - in: header
+          name: X-RescueMesh-Login
+          required: true
+          schema:
+            type: string
+            enum: ['1']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, maxLength: 254}
+                password: {type: string, format: password, minLength: 1, maxLength: 256}
+                newPassword: {type: string, format: password, minLength: 15, maxLength: 256}
+      responses:
+        '204':
+          description: Signed in and set the operator session cookie
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Temporary password expired
+        '422':
+          description: Invalid sign-in request
+        '428':
+          description: Submit a new password with the temporary password to finish sign-in
+        '429':
+          description: Temporarily locked after repeated failed attempts
   /auth/logout:
     post:
       operationId: endOperatorSession

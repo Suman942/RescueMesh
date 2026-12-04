@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { acknowledgeIncident, ApiError, authStatus, incidentDetail, incidentPage, incidentSummary, label, operatorSession,
-  signOut, type IncidentDetail, type Session, type Summary } from './api'
-import { incidents, type Incident } from './incidents'
+  signInLocal, signOut, type IncidentDetail, type Session, type Summary } from './api'
+import type { Incident } from './incidents'
 import './styles.css'
 
 const timestamp = new Intl.DateTimeFormat(undefined, {
@@ -27,7 +27,6 @@ function IncidentDetails({ incident, history, onBack, onAcknowledge, saving, fee
       <button className="back" disabled={saving} onClick={onBack}>← Back to incident queue</button>
       <header className="detail-header">
         <div>
-          {incident.id.startsWith('RM-') && <p className="eyebrow">{incident.id}</p>}
           <h1 id="detail-heading">{incident.category} SOS</h1>
         </div>
         <span className="status">{incident.status}</span>
@@ -79,7 +78,7 @@ function IncidentQueue({ items, summary, status, setStatus, onOpen, nextPage, on
       <header className="page-heading">
         <p className="eyebrow">Operations</p>
         <h1>Incident queue</h1>
-        <p className="muted">Review SOS reports from the exercise Realm.</p>
+        <p className="muted">Review SOS reports from your Realm.</p>
       </header>
       <dl className="summary">
         <div><dt>Total incidents</dt><dd>{summary.total}</dd></div>
@@ -109,7 +108,6 @@ function IncidentQueue({ items, summary, status, setStatus, onOpen, nextPage, on
                 <tr key={incident.id}>
                   <td>
                     <button className="incident-link" onClick={() => onOpen(incident)}>{incident.category} SOS</button>
-                    {incident.id.startsWith('RM-') && <span className="muted incident-id">{incident.id}</span>}
                   </td>
                   <td><span className={`priority ${incident.priority.toLowerCase()}`}>{incident.priority}</span></td>
                   <td><span className="status">{incident.status}</span></td>
@@ -143,84 +141,10 @@ function Workspace({ tag, action, children }: { tag: string; action: ReactNode; 
     <>
       <header className="topbar">
         <Brand />
-        <div className="session"><span className="demo-label">{tag}</span>{action}</div>
+        <div className="session"><span className="operator-role">{tag}</span>{action}</div>
       </header>
       <main className="workspace">{children}</main>
     </>
-  )
-}
-
-function DemoAccess({ openDemo }: { openDemo: () => void }) {
-  const [error, setError] = useState(false)
-
-  function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    if (String(fields.get('email')).trim().toLowerCase() === 'admin@gmail.com' && fields.get('password') === 'admin') {
-      openDemo()
-    } else {
-      setError(true)
-    }
-  }
-
-  return (
-    <section className="demo-access" aria-labelledby="demo-heading">
-      <h2 id="demo-heading">Demo dashboard</h2>
-      <p className="muted">Try the dashboard with sample SOS reports.</p>
-      <button className="primary" onClick={openDemo}>Continue as demo operator <span aria-hidden="true">→</span></button>
-      <details>
-        <summary>Use the demo account</summary>
-        <form onSubmit={signIn} onChange={() => setError(false)}>
-          <p className="muted">Email <code>admin@gmail.com</code><br />Password <code>admin</code></p>
-          <label>Email <input name="email" type="email" autoComplete="off" required /></label>
-          <label>Password <input name="password" type="password" autoComplete="off" required /></label>
-          {error && <p role="alert">Use the demo email and password shown above.</p>}
-          <button className="primary" type="submit">Sign in to demo</button>
-        </form>
-      </details>
-    </section>
-  )
-}
-
-function DemoApp({ onExit }: { onExit: () => void }) {
-  const [reports, setReports] = useState(incidents)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [history, setHistory] = useState<Record<string, IncidentDetail['history']>>({})
-  const [status, setStatus] = useState('')
-  const selected = reports.find((incident) => incident.id === selectedId)
-
-  function acknowledgeDemo(incident: Incident) {
-    const version = incident.version + 1
-    setReports((current) => current.map((report) => report.id === incident.id
-      ? { ...report, status: 'Acknowledged', version }
-      : report))
-    const changedAt = new Date().toISOString()
-    setHistory((current) => ({
-      ...current,
-      [incident.id]: [
-        { to: 'received', changedAt: incident.receivedAt, version: incident.version },
-        { to: 'acknowledged', changedAt, version },
-      ],
-    }))
-  }
-
-  return (
-    <Workspace tag="Synthetic data" action={<button onClick={onExit}>Exit demo</button>}>
-      {selected ? (
-        <IncidentDetails incident={selected} history={history[selected.id]} onBack={() => setSelectedId(null)}
-          onAcknowledge={selected.status === 'Received' ? () => acknowledgeDemo(selected) : undefined} />
-      ) : (
-        <IncidentQueue
-          items={reports.filter((incident) => !status || incident.status.toLowerCase() === status)}
-          summary={{
-            total: reports.length,
-            received: reports.filter((incident) => incident.status === 'Received').length,
-            acknowledged: reports.filter((incident) => incident.status === 'Acknowledged').length,
-          }}
-          status={status} setStatus={setStatus} onOpen={(incident) => setSelectedId(incident.id)}
-        />
-      )}
-    </Workspace>
   )
 }
 
@@ -314,20 +238,71 @@ function LiveIncidents({ session, expire }: { session: Session; expire: () => vo
   )
 }
 
-function LiveApp({ openDemo }: { openDemo: () => void }) {
+function LocalAdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setPending(true)
+    setError('')
+    try {
+      await signInLocal(
+        String(fields.get('email')), String(fields.get('password')),
+        changingPassword ? String(fields.get('newPassword')) : undefined,
+      )
+      onSignedIn()
+    } catch (failure) {
+      const status = failure instanceof ApiError ? failure.status : 0
+      if (status === 428) setChangingPassword(true)
+      else if (status === 401) setError('The username or password is incorrect.')
+      else if (status === 403) setError('The temporary password expired. Request a fresh one.')
+      else if (status === 429) setError('Too many attempts. Try again in five minutes.')
+      else if (status === 422) {
+        setChangingPassword(false)
+        setError('Try signing in again. If prompted, choose a different password with at least 15 characters.')
+      } else setError('Sign-in failed. Try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form className="operator-login" onSubmit={(event) => void submit(event)}>
+      <label>Email <input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+      <label>Password <input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>
+      {changingPassword && (
+        <label>Choose a new password (at least 15 characters)
+          <input name="newPassword" type="password" autoComplete="new-password" minLength={15} maxLength={256} required />
+        </label>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" className="primary" disabled={pending}>
+        {pending ? 'Signing in…' : changingPassword ? 'Set password and sign in' : 'Sign in as administrator'}
+      </button>
+    </form>
+  )
+}
+
+function LiveApp() {
   const [session, setSession] = useState<Session | null>(null)
   const [auth, setAuth] = useState<'loading' | 'ready' | 'unconfigured' | 'failed'>('loading')
   const [signingOut, setSigningOut] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [methods, setMethods] = useState({ oidc: false, local: false })
 
   useEffect(() => {
     const abort = new AbortController()
     async function load() {
       try {
-        const { configured } = await authStatus(abort.signal)
-        if (!configured) {
-          if (!abort.signal.aborted) setAuth('unconfigured')
+        const { configured, localConfigured = false } = await authStatus(abort.signal)
+        if (abort.signal.aborted) return
+        setMethods({ oidc: configured, local: localConfigured })
+        if (!configured && !localConfigured) {
+          setAuth('unconfigured')
           return
         }
         const current = await operatorSession(abort.signal)
@@ -363,7 +338,11 @@ function LiveApp({ openDemo }: { openDemo: () => void }) {
   if (!session) return (
     <Entry>
       {auth === 'loading' && <p role="status">Checking operator session…</p>}
-      {auth === 'ready' && <a className="primary sign-in" href="/auth/login">Sign in as operator</a>}
+      {auth === 'ready' && methods.local && <LocalAdminSignIn onSignedIn={() => {
+        setAuth('loading')
+        setRetry((value) => value + 1)
+      }} />}
+      {auth === 'ready' && methods.oidc && <a className="primary sign-in" href="/auth/login">Sign in as operator</a>}
       {auth === 'unconfigured' && <p role="status">Operator sign-in is not configured on this server.</p>}
       {auth === 'failed' && (
         <>
@@ -371,7 +350,6 @@ function LiveApp({ openDemo }: { openDemo: () => void }) {
           <button className="primary" onClick={() => { setAuth('loading'); setRetry(retry + 1) }}>Try again</button>
         </>
       )}
-      <DemoAccess openDemo={openDemo} />
     </Entry>
   )
   return (
@@ -384,14 +362,4 @@ function LiveApp({ openDemo }: { openDemo: () => void }) {
   )
 }
 
-function App() {
-  const [showDemo, setShowDemo] = useState(false)
-  const demoOnly = window.location.protocol === 'file:' || new URLSearchParams(window.location.search).has('demo')
-  const openDemo = () => setShowDemo(true)
-
-  if (showDemo) return <DemoApp onExit={() => setShowDemo(false)} />
-  if (demoOnly) return <Entry><DemoAccess openDemo={openDemo} /></Entry>
-  return <LiveApp openDemo={openDemo} />
-}
-
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<LiveApp />)

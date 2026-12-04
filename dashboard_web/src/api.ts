@@ -44,8 +44,17 @@ async function get<T>(path: string, signal: AbortSignal): Promise<T> {
   return (await request(path, { signal })).json()
 }
 
-export const authStatus = (signal: AbortSignal) => get<{ configured: boolean }>('/auth/status', signal)
+export const authStatus = (signal: AbortSignal) =>
+  get<{ configured: boolean; localConfigured?: boolean }>('/auth/status', signal)
 export const operatorSession = (signal: AbortSignal) => get<Session>('/v1/operators/me', signal)
+
+export async function signInLocal(email: string, password: string, newPassword?: string) {
+  await request('/auth/local/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RescueMesh-Login': '1' },
+    body: JSON.stringify({ email, password, newPassword }),
+  })
+}
 
 export async function signOut(csrf: string) {
   await request('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': csrf } })

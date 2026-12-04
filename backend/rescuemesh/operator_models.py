@@ -1,8 +1,11 @@
 from sqlalchemy import (
-    CheckConstraint, Column, DateTime, ForeignKey, String, Table, UniqueConstraint, Uuid,
+    CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, UniqueConstraint, Uuid,
 )
 
 from rescuemesh.models import metadata
+
+LOCAL_ADMIN_ISSUER = "urn:rescuemesh:local-admin"
+LOCAL_ADMIN_EMAIL = "admin@gmail.com"
 
 
 users = Table(
@@ -38,4 +41,14 @@ login_states = Table(
     Column("nonce_hash", String(64), nullable=False),
     Column("code_verifier", String(43), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=False, index=True),
+)
+
+local_admin_credentials = Table(
+    "local_admin_credentials", metadata,
+    Column("user_id", Uuid, ForeignKey("rescue_operators.user_id"), primary_key=True),
+    Column("salt", String(32), nullable=False),
+    Column("password_hash", String(64), nullable=False),
+    Column("temporary_until", DateTime(timezone=True)),
+    Column("failed_attempts", Integer, nullable=False),
+    Column("locked_until", DateTime(timezone=True)),
 )

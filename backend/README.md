@@ -42,6 +42,25 @@ Set `RESCUEMESH_RECEIPT_SIGNING_KEY_FILE` to a third P-256 private PEM key, dist
 
 ## Operator access
 
+### Set up the local administrator
+
+The dashboard supports one pre-provisioned local administrator, `admin@gmail.com`. This address is a username. The authority signs in directly without creating an account or connecting an identity provider.
+
+1. From the `backend` directory, use a private terminal with `RESCUEMESH_DATABASE_URL` set to the same PostgreSQL database as the deployed API.
+2. Apply migrations and provision the account. Substitute the Realm UUID shared by the enrolled phones. With staging self-enrollment, use the value of `RESCUEMESH_SELF_ENROLL_REALM_ID`.
+
+   ```powershell
+   python -m alembic upgrade head
+   python -m rescuemesh.provision_local_admin <realm-uuid>
+   ```
+
+3. Share the generated temporary password privately with the authority. It expires in 24 hours. The database stores a salted password hash. The CLI displays the temporary password in the terminal, so run it outside build logs or shared sessions.
+4. Open the deployed dashboard over HTTPS. Sign in as `admin@gmail.com` with the temporary password. When prompted, choose a new password of at least 15 characters. The dashboard opens the real incident queue for the assigned Realm.
+
+To recover access or replace an expired temporary password, run `python -m rescuemesh.provision_local_admin <realm-uuid> --reset`. This revokes the account’s active sessions and generates a fresh temporary password.
+
+### Set up identity-provider sign-in
+
 Apply migration `0004` with `python -m alembic upgrade head`. Register a confidential OIDC client for Authorization Code with PKCE S256, RS256 ID tokens, and `client_secret_basic` token endpoint authentication. Set these environment variables on the API process.
 
 - `RESCUEMESH_OIDC_ISSUER` is the exact issuer value in the ID token.

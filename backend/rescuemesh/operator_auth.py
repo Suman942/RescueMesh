@@ -15,10 +15,13 @@ import httpx
 import jwt
 from pydantic import BaseModel
 from sqlalchemy import delete, insert, select, update
+from sqlalchemy.engine import Connection
 
 from rescuemesh.device_auth import Database, DeviceAuthError
 from rescuemesh.device_credentials import base64url, digest
-from rescuemesh.operator_models import login_states, operator_sessions, operators, users
+from rescuemesh.operator_models import (
+    LOCAL_ADMIN_ISSUER, local_admin_credentials, login_states, operator_sessions, operators, users,
+)
 
 
 router = APIRouter()
@@ -162,6 +165,20 @@ def set_cookie(response: Response, name: str, value: str, lifetime: int) -> None
     )
 
 
+def issue_session(conn: Connection, request: Request, response: Response, user_id: UUID, now: datetime) -> None:
+    session_token = token_urlsafe(32)
+    current = request.cookies.get(SESSION_COOKIE)
+    if valid_opaque_token(current):
+        conn.execute(update(operator_sessions).where(
+            operator_sessions.c.token_hash == digest(current),
+        ).values(revoked_at=now))
+    conn.execute(insert(operator_sessions).values(
+        token_hash=digest(session_token), user_id=user_id, csrf_token_hash=digest(csrf_token(session_token)),
+        expires_at=now + timedelta(seconds=SESSION_LIFETIME),
+    ))
+    set_cookie(response, SESSION_COOKIE, session_token, SESSION_LIFETIME)
+
+
 @router.get("/auth/login", response_class=RedirectResponse, status_code=302, operation_id="startOperatorLogin")
 def start_login(config: Oidc, db: Database) -> RedirectResponse:
     state, browser, nonce, verifier = (token_urlsafe(32) for _ in range(4))
@@ -204,27 +221,16 @@ def complete_login(request: Request, config: Oidc, db: Database) -> RedirectResp
     subject = config.subject_for_code(
         request.app.state.oidc_http, codes[0], state["code_verifier"], state["nonce_hash"],
     )
-    session_token = token_urlsafe(32)
+    response = RedirectResponse("/", status_code=302)
     with db.begin() as conn:
         identity = conn.execute(select(users.c.id).join(operators).where(
             users.c.issuer == config.issuer, users.c.subject == subject, users.c.disabled_at.is_(None),
         )).scalar_one_or_none()
         if identity is None:
             raise operator_forbidden()
-        now = datetime.now(UTC)
-        current = request.cookies.get(SESSION_COOKIE)
-        if valid_opaque_token(current):
-            conn.execute(update(operator_sessions).where(
-                operator_sessions.c.token_hash == digest(current),
-            ).values(revoked_at=now))
-        conn.execute(insert(operator_sessions).values(
-            token_hash=digest(session_token), user_id=identity, csrf_token_hash=digest(csrf_token(session_token)),
-            expires_at=now + timedelta(seconds=SESSION_LIFETIME),
-        ))
+        issue_session(conn, request, response, identity, datetime.now(UTC))
 
-    response = RedirectResponse("/", status_code=302)
     response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
-    set_cookie(response, SESSION_COOKIE, session_token, SESSION_LIFETIME)
     response.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     return response
 
@@ -258,7 +264,10 @@ def operator_session(request: Request, db: Database) -> OperatorSession:
     cookie = request.cookies.get(SESSION_COOKIE)
     row = None
     config = request.app.state.operator_oidc
-    if valid_opaque_token(cookie) and config is not None:
+    issuers = [LOCAL_ADMIN_ISSUER]
+    if config is not None:
+        issuers.append(config.issuer)
+    if valid_opaque_token(cookie):
         with db.connect() as conn:
             row = conn.execute(
                 select(operator_sessions.c.user_id, operator_sessions.c.csrf_token_hash,
@@ -268,7 +277,7 @@ def operator_session(request: Request, db: Database) -> OperatorSession:
                     operator_sessions.c.token_hash == digest(cookie),
                     operator_sessions.c.revoked_at.is_(None),
                     operator_sessions.c.expires_at > datetime.now(UTC),
-                    users.c.disabled_at.is_(None), users.c.issuer == config.issuer,
+                    users.c.disabled_at.is_(None), users.c.issuer.in_(issuers),
                 ),
             ).mappings().one_or_none()
     if row is None:
@@ -314,6 +323,10 @@ def end_operator_session(
 
 
 @router.get("/auth/status", operation_id="getOperatorAuthStatus")
-def operator_auth_status(request: Request, response: Response) -> dict[str, bool]:
+def operator_auth_status(request: Request, response: Response, db: Database) -> dict[str, bool]:
     response.headers["Cache-Control"] = "no-store"
-    return {"configured": request.app.state.operator_oidc is not None}
+    result = {"configured": request.app.state.operator_oidc is not None}
+    with db.connect() as conn:
+        if conn.execute(select(local_admin_credentials.c.user_id).limit(1)).first():
+            result["localConfigured"] = True
+    return result

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { acknowledgeIncident, ApiError, authStatus, incidentDetail, incidentPage, incidentSummary, label, operatorSession,
   signOut, type IncidentDetail, type Session, type Summary } from './api'
@@ -150,22 +150,44 @@ function Workspace({ tag, action, children }: { tag: string; action: ReactNode; 
   )
 }
 
-function DemoApp() {
-  const [signedIn, setSignedIn] = useState(false)
+function DemoAccess({ openDemo }: { openDemo: () => void }) {
+  const [error, setError] = useState(false)
+
+  function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    if (String(fields.get('email')).trim().toLowerCase() === 'admin@gmail.com' && fields.get('password') === 'admin') {
+      openDemo()
+    } else {
+      setError(true)
+    }
+  }
+
+  return (
+    <section className="demo-access" aria-labelledby="demo-heading">
+      <h2 id="demo-heading">Demo dashboard</h2>
+      <p className="muted">Try the dashboard with sample SOS reports.</p>
+      <button className="primary" onClick={openDemo}>Continue as demo operator <span aria-hidden="true">→</span></button>
+      <details>
+        <summary>Use the demo account</summary>
+        <form onSubmit={signIn} onChange={() => setError(false)}>
+          <p className="muted">Email <code>admin@gmail.com</code><br />Password <code>admin</code></p>
+          <label>Email <input name="email" type="email" autoComplete="off" required /></label>
+          <label>Password <input name="password" type="password" autoComplete="off" required /></label>
+          {error && <p role="alert">Use the demo email and password shown above.</p>}
+          <button className="primary" type="submit">Sign in to demo</button>
+        </form>
+      </details>
+    </section>
+  )
+}
+
+function DemoApp({ onExit }: { onExit: () => void }) {
   const [reports, setReports] = useState(incidents)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [history, setHistory] = useState<Record<string, IncidentDetail['history']>>({})
   const [status, setStatus] = useState('')
   const selected = reports.find((incident) => incident.id === selectedId)
-
-  if (!signedIn) {
-    return (
-      <Entry>
-        <p className="muted">Explore the incident queue with synthetic SOS reports.</p>
-        <button className="primary" onClick={() => setSignedIn(true)}>Continue as demo operator <span aria-hidden="true">→</span></button>
-      </Entry>
-    )
-  }
 
   function acknowledgeDemo(incident: Incident) {
     const version = incident.version + 1
@@ -183,13 +205,7 @@ function DemoApp() {
   }
 
   return (
-    <Workspace tag="Synthetic data" action={<button onClick={() => {
-      setSelectedId(null)
-      setReports(incidents)
-      setHistory({})
-      setStatus('')
-      setSignedIn(false)
-    }}>Exit demo</button>}>
+    <Workspace tag="Synthetic data" action={<button onClick={onExit}>Exit demo</button>}>
       {selected ? (
         <IncidentDetails incident={selected} history={history[selected.id]} onBack={() => setSelectedId(null)}
           onAcknowledge={selected.status === 'Received' ? () => acknowledgeDemo(selected) : undefined} />
@@ -298,7 +314,7 @@ function LiveIncidents({ session, expire }: { session: Session; expire: () => vo
   )
 }
 
-function LiveApp() {
+function LiveApp({ openDemo }: { openDemo: () => void }) {
   const [session, setSession] = useState<Session | null>(null)
   const [auth, setAuth] = useState<'loading' | 'ready' | 'unconfigured' | 'failed'>('loading')
   const [signingOut, setSigningOut] = useState(false)
@@ -355,6 +371,7 @@ function LiveApp() {
           <button className="primary" onClick={() => { setAuth('loading'); setRetry(retry + 1) }}>Try again</button>
         </>
       )}
+      <DemoAccess openDemo={openDemo} />
     </Entry>
   )
   return (
@@ -367,5 +384,14 @@ function LiveApp() {
   )
 }
 
-const demo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')
-createRoot(document.getElementById('root')!).render(demo ? <DemoApp /> : <LiveApp />)
+function App() {
+  const [showDemo, setShowDemo] = useState(false)
+  const demoOnly = window.location.protocol === 'file:' || new URLSearchParams(window.location.search).has('demo')
+  const openDemo = () => setShowDemo(true)
+
+  if (showDemo) return <DemoApp onExit={() => setShowDemo(false)} />
+  if (demoOnly) return <Entry><DemoAccess openDemo={openDemo} /></Entry>
+  return <LiveApp openDemo={openDemo} />
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

@@ -61,6 +61,13 @@ p { line-height: 1.55; }
 .primary:hover { background: #103e33; }
 .primary span { margin-left: .55rem; }
 .sign-in { display: inline-flex; align-items: center; text-decoration: none; }
+.demo-access { margin-top: 1.5rem; }
+.demo-access details { margin-top: 1rem; }
+.demo-access summary { color: var(--accent); cursor: pointer; }
+.demo-access form { display: grid; gap: .75rem; margin-top: 1rem; }
+.demo-access label { display: grid; gap: .25rem; }
+.demo-access input { font: inherit; border: 1px solid #b8c9bc; border-radius: .45rem; padding: .55rem; }
+.demo-access form .primary { justify-self: start; margin-top: 0; }
 
 .topbar {
   background: #101e1b;

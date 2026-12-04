@@ -2,9 +2,9 @@
 
 [Implementation plan and resources](../docs/10-dashboard-architecture.md)
 
-## Run the Phase 1 demo
+## Run the demo
 
-From this directory, run `npm ci` and `npm run dev`, then open the local URL Vite prints with `?demo=1`. Choose **Continue as demo operator**, select an SOS report, and inspect the details. This development-only demo uses synthetic incidents and an in-memory session. Run `npm run build` to type-check and produce the web assets in `dist/`.
+From this directory, run `npm ci` and `npm run dev`, then open the local URL Vite prints with `?demo=1`. On the deployed dashboard, choose **Continue as demo operator** on the landing page. You can also use the sample demo account `admin@gmail.com` with password `admin`. Both entry options use synthetic SOS reports and in-memory acknowledgements. Live Realm access uses the operator sign-in. Run `npm run build` to type-check and produce the web assets in `dist/`.
 
 ## Run the live operator dashboard
 

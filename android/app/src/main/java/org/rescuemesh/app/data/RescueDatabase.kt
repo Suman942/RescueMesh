@@ -13,6 +13,7 @@ import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import org.rescuemesh.app.RelayedSosSummary
 
 @Entity(tableName = "test_sos")
 internal data class TestSosEntity(
@@ -44,6 +45,7 @@ internal data class RelayInboxEntity(
     @ColumnInfo(name = "origin_id") val originId: String,
     @ColumnInfo(name = "expires_at") val expiresAt: Long,
     @ColumnInfo(name = "staging_receipt") val stagingReceipt: String? = null,
+    @ColumnInfo(name = "sender_name") val senderName: String? = null,
 )
 
 internal data class SosHistoryRow(
@@ -133,6 +135,13 @@ internal interface TestSosDao {
     @Query("SELECT COUNT(*) FROM relay_inbox WHERE staging_receipt IS NOT NULL")
     fun observeAcceptedRelayCount(): Flow<Int>
 
+    @Query("""
+        SELECT id, sender_name AS senderName, expires_at AS expiresAtMillis,
+            staging_receipt IS NOT NULL AS acceptedByStaging
+        FROM relay_inbox ORDER BY rowid DESC
+    """)
+    fun observeRelayHistory(): Flow<List<RelayedSosSummary>>
+
     @Transaction
     suspend fun saveOrigin(entry: TestSosEntity, frame: ByteArray?) {
         if (insertIfAbsent(entry) != -1L && frame != null) {
@@ -152,9 +161,15 @@ internal interface TestSosDao {
     }
 }
 
-@Database(entities = [TestSosEntity::class, SosOutboxEntity::class, RelayInboxEntity::class], version = 7, exportSchema = true)
+@Database(entities = [TestSosEntity::class, SosOutboxEntity::class, RelayInboxEntity::class], version = 8, exportSchema = true)
 internal abstract class RescueDatabase : RoomDatabase() {
     abstract fun testSosDao(): TestSosDao
+}
+
+internal object AddRelaySenderMigration : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE relay_inbox ADD COLUMN sender_name TEXT")
+    }
 }
 
 internal object AddDrillSenderMigration : Migration(6, 7) {

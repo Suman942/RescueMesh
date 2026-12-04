@@ -4,6 +4,7 @@ See the [backend setup](backend/README.md) to run the API and PostgreSQL locally
 See the [Render and Neon deployment guide](docs/DEPLOYMENT.md) for online staging.
 See the [Android transport test](android/README.md) to build the demo and run the first two-phone checkpoint.
 Download the [beginner Android walkthrough (MP4, 1 min 20 sec)](docs/rescuemesh-sos-history-ui-guide.mp4?raw=true) and open it in your video player. It shows how to save a test SOS, find it in History after a restart, and start the Mesh drill.
+Download the [two-phone offline relay setup explainer (MP4, 1 min 2 sec)](docs/rescuemesh-prepare-offline-relay.mp4?raw=true) to see where to prepare both enrolled phones and check for **Ready**.
 Open the [animated RescueMesh demo](docs/rescuemesh-demo.html) in a browser to follow an SOS through the mesh.
 
 RescueMesh is an Android-first disaster communication prototype. Nearby phones carry SOS messages across intermittent contacts. A phone with internet access can upload an SOS to a dashboard for authorized exercise operators.

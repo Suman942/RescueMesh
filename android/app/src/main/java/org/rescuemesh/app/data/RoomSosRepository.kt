@@ -64,6 +64,8 @@ internal class RoomSosRepository(
 
     fun observeAcceptedRelayCount(): Flow<Int> = dao.observeAcceptedRelayCount()
 
+    override fun observeRelayHistory() = dao.observeRelayHistory()
+
     private fun TestSos.toEntity() =
             TestSosEntity(
                 id = id.toString(),

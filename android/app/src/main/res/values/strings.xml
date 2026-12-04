@@ -32,6 +32,10 @@
     <string name="sos_queued_for_mesh">Queued locally for mesh delivery</string>
     <string name="sos_received_by_peer">Received by a peer</string>
     <string name="relay_title">Queued SOS relay</string>
+    <string name="relay_history_title">Relayed SOS</string>
+    <string name="relay_history_unknown_sender">Received from a nearby phone.</string>
+    <string name="relay_history_waiting">Saved on this phone. Waiting to upload.</string>
+    <string name="relay_history_expired">Expired before upload.</string>
     <string name="relay_prepare">Prepare offline relay</string>
     <string name="relay_setup_help">Prepare both enrolled phones while online before relaying a queued SOS.</string>
     <string name="relay_preparing">Checking staging credentials…</string>
@@ -60,7 +64,9 @@
     <string name="mesh_demo_waiting_disconnected">Receipt from %1$s is unconfirmed. Keep both phones nearby with RescueMesh open to reconnect.</string>
     <string name="mesh_demo_saved_peer">Received and saved by %1$s.</string>
     <string name="mesh_demo_received_from">Received from %1$s.</string>
-    <string name="mesh_demo_saved_local">Incoming drill saved on this phone. View it in History.</string>
+    <string name="mesh_drill_outgoing">Outgoing %1$s drill to %2$s</string>
+    <string name="mesh_drill_incoming">Incoming %1$s drill from %2$s</string>
+    <string name="mesh_demo_saved_local">Saved on this phone. View it in History.</string>
     <string name="mesh_demo_server_unavailable">Server acceptance is unavailable for this drill.</string>
     <string name="mesh_demo_save_failed">Could not save the nearby drill fixture.</string>
     <string name="enrollment_title">Staging device enrollment</string>

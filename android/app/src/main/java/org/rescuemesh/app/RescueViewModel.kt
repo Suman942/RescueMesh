@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 enum class SosCategory(@StringRes val label: Int) {
@@ -47,7 +48,7 @@ data class RescueUiState(
 sealed interface SosHistory {
     data object Loading : SosHistory
     data object Unavailable : SosHistory
-    data class Ready(val items: List<TestSos>) : SosHistory
+    data class Ready(val items: List<TestSos>, val relayed: List<RelayedSosSummary> = emptyList()) : SosHistory
 }
 
 const val MAX_NOTE_LENGTH = 500
@@ -77,9 +78,11 @@ class RescueViewModel(
         historyJob?.cancel()
         mutableState.value = state.value.copy(history = SosHistory.Loading)
         historyJob = viewModelScope.launch {
-            repository.observeHistory()
+            repository.observeHistory().combine(repository.observeRelayHistory()) { items, relayed ->
+                SosHistory.Ready(items, relayed)
+            }
                 .catch { mutableState.value = state.value.copy(history = SosHistory.Unavailable) }
-                .collect { items -> mutableState.value = state.value.copy(history = SosHistory.Ready(items)) }
+                .collect { history -> mutableState.value = state.value.copy(history = history) }
         }
     }
 

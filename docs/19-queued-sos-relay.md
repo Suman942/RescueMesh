@@ -72,7 +72,11 @@ After **Accepted by staging** appears, copy the SOS message ID from History and 
 
 Deploy the backend version that provides `GET /v1/device-auth/peer-trust` and install the matching Android APK on both enrolled phones. They must have invitations from the same exercise realm. While online, on both phones open **Mesh → Queued SOS relay → Prepare offline relay**. The app fetches the verifier over its enrolled HTTPS origin and checks its own certificate against that verifier before persisting it.
 
-Disconnect both phones from the internet with peer radios enabled, then save a fresh synthetic SOS on A. Start Mesh and pair the phones. After the offline nonce and link-binding proofs pass, A sends the original envelope automatically. B stores its encrypted copy before sending a matching acknowledgement. Open A's History to see **Received by a peer**, and open B's **Queued SOS relay** to see its saved count. Restart B while offline to verify the count persists. Reconnect only B to the internet to verify it uploads the original envelope and shows a staging acceptance count. The two phones can attempt upload independently, and staging deduplicates by the original message ID and immutable digest.
+Disconnect both phones from the internet with peer radios enabled, then save a fresh synthetic SOS on A. Start Mesh and pair the phones. After the offline nonce and link-binding proofs pass, A sends the original envelope automatically. B stores its encrypted copy before sending a matching acknowledgement. Open A's History to see **Received by a peer**. Open B's History to find the **Relayed SOS** card and compare its message ID with A's. Restart B while offline to check that the card persists. Reconnect only B to the internet and verify B's card changes to **Accepted by staging**. The two phones can attempt upload independently, and staging deduplicates by the original message ID and immutable digest.
+
+B's History displays delivery metadata while the envelope is in the relay inbox. New cards show the sender's paired device name. Older envelopes display **Received from a nearby phone**.
+
+For enrollment and relay preparation on both phones, download the [setup explainer (MP4)](rescuemesh-prepare-offline-relay.mp4?raw=true).
 
 The first-hop relay retains encrypted payloads until expiry, caps the inbox at 256 active entries, and accepts an identical retry without adding a copy. Delayed A–B–C forwarding and mesh propagation of signed server receipts remain separate phases.
 
@@ -82,3 +86,4 @@ The first-hop relay retains encrypted payloads until expiry, caps the inbox at 2
 - Staging enrollment and offline SOS persistence passed on a physical phone.
 - Direct upload and status lookup passed. History showed **Accepted by staging** for the Supplies SOS, and the lookup showed **Received by server**.
 - Automatic upload after reconnect passed on a physical phone. The queued SOS reached **Accepted by staging** without using the manual upload button.
+- First-hop transfer passed on two physical phones. A showed **Received by a peer** and its message ID matched B's durable relay inbox. Upload of that relayed SOS from B still needs a live check.

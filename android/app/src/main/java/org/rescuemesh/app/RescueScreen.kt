@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.time.ZoneId
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
@@ -462,7 +463,7 @@ private fun HistoryContent(
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.retry_history)) }
                 }
             }
-        } else if (history is SosHistory.Ready && history.items.isEmpty()) {
+        } else if (history is SosHistory.Ready && history.items.isEmpty() && history.relayed.isEmpty()) {
             item {
                 Surface(
                     shape = PanelShape,
@@ -477,7 +478,31 @@ private fun HistoryContent(
                 }
             }
         } else if (history is SosHistory.Ready) {
+            items(history.relayed, key = { "relayed-${it.id}" }) { entry -> RelayedSosCard(entry) }
             items(history.items, key = { it.id }) { entry -> HistoryEntry(entry, stagingUpload, onStagingUpload) }
+        }
+    }
+}
+
+@Composable
+private fun RelayedSosCard(entry: RelayedSosSummary) {
+    Surface(shape = TileShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.relay_history_title), style = MaterialTheme.typography.titleMedium)
+            Text(entry.senderName?.let { stringResource(R.string.mesh_demo_received_from, it) }
+                ?: stringResource(R.string.relay_history_unknown_sender))
+            SelectionContainer {
+                Text(stringResource(R.string.staging_upload_message_id, entry.id))
+            }
+            Text(
+                stringResource(when {
+                    entry.acceptedByStaging -> R.string.staging_upload_accepted
+                    entry.expiresAtMillis <= Instant.now().toEpochMilli() -> R.string.relay_history_expired
+                    else -> R.string.relay_history_waiting
+                }),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

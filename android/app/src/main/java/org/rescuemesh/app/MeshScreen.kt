@@ -216,6 +216,10 @@ private fun DrillDeliveryStatus(
                 modifier = Modifier.semantics { heading() },
             )
             if (delivery != null) {
+                Text(
+                    stringResource(R.string.mesh_drill_outgoing, stringResource(delivery.category.label), delivery.peerName),
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 val peer = state.peers.firstOrNull { it.id == delivery.peerId }
                 val connected = peer?.phase == PeerPhase.CONNECTED
                 val label = when {
@@ -237,10 +241,11 @@ private fun DrillDeliveryStatus(
                 }
             }
             if (receipt != null) {
-                Text(stringResource(when (receipt) {
-                    DrillReceipt.SAVED_LOCALLY -> R.string.mesh_demo_saved_local
-                    DrillReceipt.SAVE_FAILED -> R.string.mesh_demo_save_failed
-                }))
+                Text(
+                    stringResource(R.string.mesh_drill_incoming, stringResource(receipt.category.label), receipt.peerName),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(stringResource(if (receipt.saved) R.string.mesh_demo_saved_local else R.string.mesh_demo_save_failed))
             }
             Text(
                 stringResource(R.string.mesh_demo_server_unavailable),

@@ -131,6 +131,7 @@ internal class QueuedSosRelay(
                 val saved = repository.persistRelay(RelayInboxEntity(
                     envelope.messageId.toString(), digest, event.bytes, remote.deviceId.toString(),
                     Instant.parse(envelope.expiresAt).toEpochMilli(),
+                    senderName = peer.displayName.trim().take(32).ifBlank { null },
                 ))
                 if (saved && currentPeer(peer.id, session.link) != null) {
                     send(peer.id, session.link, JSONObject().put("relay", "ack").put("id", envelope.messageId.toString())

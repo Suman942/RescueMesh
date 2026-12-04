@@ -94,7 +94,7 @@ class MeshSessionViewModelTest {
         committed.complete(true)
         runCurrent()
         assertEquals(listOf(frame.copy(acknowledgement = true)), transport.sentFrames)
-        assertEquals(DrillReceipt.SAVED_LOCALLY, viewModel.receipt.value)
+        assertEquals(DrillReceipt("Peer", SosCategory.EVACUATION, saved = true), viewModel.receipt.value)
         assertNull(viewModel.delivery.value)
     }
 
@@ -145,12 +145,12 @@ class MeshSessionViewModelTest {
 
         viewModel.sendDemo("peer", SosCategory.MEDICAL)
         transport.events.emit(TransportEvent.Sent("peer"))
-        val incoming = DemoSosFrame(UUID.randomUUID(), acknowledgement = false)
+        val incoming = DemoSosFrame(UUID.randomUUID(), acknowledgement = false, category = SosCategory.SUPPLIES)
         transport.events.emit(TransportEvent.Received("other", incoming.encode()))
         runCurrent()
 
-        assertEquals(DrillDelivery("peer", "Peer", DrillSendPhase.WAITING), viewModel.delivery.value)
-        assertEquals(DrillReceipt.SAVED_LOCALLY, viewModel.receipt.value)
+        assertEquals(DrillDelivery("peer", "Peer", SosCategory.MEDICAL, DrillSendPhase.WAITING), viewModel.delivery.value)
+        assertEquals(DrillReceipt("Other", SosCategory.SUPPLIES, saved = true), viewModel.receipt.value)
     }
 
     private class FakeTransport : MeshTransport {

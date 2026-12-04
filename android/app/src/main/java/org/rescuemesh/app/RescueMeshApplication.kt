@@ -15,6 +15,7 @@ import org.rescuemesh.app.data.AddStagingReceiptMigration
 import org.rescuemesh.app.data.AddPeerRelayMigration
 import org.rescuemesh.app.data.AddDrillReceiptMigration
 import org.rescuemesh.app.data.AddDrillSenderMigration
+import org.rescuemesh.app.data.AddRelaySenderMigration
 import org.rescuemesh.app.data.RoomSosRepository
 
 class RescueMeshApplication : Application() {
@@ -27,7 +28,7 @@ class RescueMeshApplication : Application() {
         val database = Room.databaseBuilder(this, RescueDatabase::class.java, "rescuemesh.db")
             .addMigrations(
                 AddSosLocationMigration, AddSosOutboxMigration, AddStagingReceiptMigration,
-                AddPeerRelayMigration, AddDrillReceiptMigration, AddDrillSenderMigration,
+                AddPeerRelayMigration, AddDrillReceiptMigration, AddDrillSenderMigration, AddRelaySenderMigration,
             )
             .build()
         RoomSosRepository(database.testSosDao(), enrollment::sealForOutbox)

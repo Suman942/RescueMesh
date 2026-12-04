@@ -72,6 +72,20 @@ class RescueViewModelTest {
     }
 
     @Test
+    fun relayHistoryShowsAnOlderSavedEnvelopeAndUpdatesAfterStagingAcceptsIt() = runTest {
+        val relay = RelayedSosSummary("test-relay-id", null, Long.MAX_VALUE, acceptedByStaging = false)
+        repository.relayed.value = listOf(relay)
+        val viewModel = RescueViewModel(SavedStateHandle(), repository)
+        advanceUntilIdle()
+        assertEquals(SosHistory.Ready(emptyList(), listOf(relay)), viewModel.state.value.history)
+
+        val accepted = relay.copy(acceptedByStaging = true)
+        repository.relayed.value = listOf(accepted)
+        advanceUntilIdle()
+        assertEquals(SosHistory.Ready(emptyList(), listOf(accepted)), viewModel.state.value.history)
+    }
+
+    @Test
     fun failedSaveKeepsDraftAndRetryUsesSameRequest() = runTest {
         repository.failNextSave = true
         val viewModel = RescueViewModel(SavedStateHandle(), repository)
@@ -138,10 +152,12 @@ class RescueViewModelTest {
 
     private class FakeRepository : SosRepository {
         private val items = MutableStateFlow(emptyList<TestSos>())
+        val relayed = MutableStateFlow(emptyList<RelayedSosSummary>())
         val attempts = mutableListOf<TestSos>()
         var failNextSave = false
 
         override fun observeHistory() = items
+        override fun observeRelayHistory() = relayed
 
         override suspend fun save(request: TestSos) {
             attempts += request

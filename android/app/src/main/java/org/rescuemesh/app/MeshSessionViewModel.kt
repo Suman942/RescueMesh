@@ -25,10 +25,15 @@ sealed interface MeshFeedback {
 }
 
 internal enum class DrillSendPhase { WAITING, SAVED_BY_PEER }
-internal enum class DrillReceipt { SAVED_LOCALLY, SAVE_FAILED }
+internal data class DrillReceipt(val peerName: String, val category: SosCategory, val saved: Boolean)
 internal enum class RelayPreparation { NEEDS_SETUP, PREPARING, READY, FAILED }
 
-internal data class DrillDelivery(val peerId: String, val peerName: String, val phase: DrillSendPhase)
+internal data class DrillDelivery(
+    val peerId: String,
+    val peerName: String,
+    val category: SosCategory,
+    val phase: DrillSendPhase,
+)
 
 internal class MeshSessionViewModel(
     private val transport: MeshTransport,
@@ -146,7 +151,7 @@ internal class MeshSessionViewModel(
         val pending = pendingDemo?.takeIf { it.peerId == peerId && it.frame.category == category }
             ?: PendingDemo(peerId, peer.displayName, DemoSosFrame(UUID.randomUUID(), acknowledgement = false, category = category))
         pendingDemo = pending
-        mutableDelivery.value = DrillDelivery(peerId, peer.displayName, DrillSendPhase.WAITING)
+        mutableDelivery.value = DrillDelivery(peerId, pending.peerName, pending.frame.category, DrillSendPhase.WAITING)
         transport.send(peerId, pending.frame.encode())
     }
 
@@ -180,10 +185,8 @@ internal class MeshSessionViewModel(
         if (!isConnected(peerId)) return
         if (persisted) {
             transport.send(peerId, frame.copy(acknowledgement = true).encode())
-            mutableReceipt.value = DrillReceipt.SAVED_LOCALLY
-        } else {
-            mutableReceipt.value = DrillReceipt.SAVE_FAILED
         }
+        mutableReceipt.value = DrillReceipt(peer.displayName, frame.category, saved = persisted)
     }
 
     private suspend fun persistDrill(store: ReceivedDemoSosStore, entry: TestSos): Boolean = try {

@@ -4,6 +4,39 @@ info:
   version: 0.1.0
   description: Same-origin operator API and TLS device API. SOS content is encrypted in transit.
 paths:
+  /auth/status:
+    get:
+      operationId: getOperatorAuthStatus
+      summary: Check whether the server is configured for operator sign-in
+      security: []
+      responses:
+        '200':
+          description: Sign-in configuration status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configured]
+                properties:
+                  configured: {type: boolean}
+  /auth/logout:
+    post:
+      operationId: endOperatorSession
+      summary: Revoke the current operator session and clear its cookie
+      security:
+        - operatorSession: []
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: {type: string}
+      responses:
+        '204':
+          description: Operator session ended
+        '401':
+          description: A valid operator session is required
+        '403':
+          description: CSRF token was missing or invalid
   /auth/login:
     get:
       operationId: startOperatorLogin

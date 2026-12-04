@@ -4,8 +4,7 @@ services:
     runtime: docker
     plan: free
     region: virginia
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /health/live
     autoDeployTrigger: "off"

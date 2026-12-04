@@ -1,3 +1,11 @@
+FROM node:24-slim AS dashboard
+WORKDIR /web
+COPY dashboard_web/package*.json ./
+RUN npm ci
+COPY dashboard_web/index.html dashboard_web/tsconfig.json dashboard_web/vite.config.ts ./
+COPY dashboard_web/src ./src
+RUN npm run build
+
 FROM python:3.12-slim
 WORKDIR /app
 
@@ -9,12 +17,13 @@ RUN apt-get update \
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     SSL_CERT_DIR=/etc/ssl/certs
 
-COPY pyproject.toml ./
-COPY rescuemesh ./rescuemesh
+COPY backend/pyproject.toml ./
+COPY backend/rescuemesh ./rescuemesh
 RUN pip install --no-cache-dir .
-COPY alembic.ini ./
-COPY migrations ./migrations
-COPY start.sh ./start.sh
+COPY backend/alembic.ini ./
+COPY backend/migrations ./migrations
+COPY backend/start.sh ./start.sh
+COPY --from=dashboard /web/dist ./dashboard
 
 USER 10001:1000
 CMD ["/bin/sh", "/app/start.sh"]

@@ -1,11 +1,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 import httpx
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -49,6 +52,24 @@ app.include_router(device_auth_router)
 app.include_router(sos_router)
 app.include_router(operator_router)
 app.include_router(incident_router)
+
+dashboard = Path(os.environ.get("RESCUEMESH_DASHBOARD_DIST", "/app/dashboard"))
+if (dashboard / "index.html").is_file() and (dashboard / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=dashboard / "assets"), name="dashboard-assets")
+
+
+@app.get("/", include_in_schema=False)
+def operator_dashboard() -> FileResponse:
+    if not (dashboard / "index.html").is_file():
+        raise HTTPException(404, "Operator dashboard is unavailable.")
+    return FileResponse(dashboard / "index.html", headers={
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": (
+            "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        ),
+    })
 
 
 def error_response(status: int, code: str, message: str) -> JSONResponse:

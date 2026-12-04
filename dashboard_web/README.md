@@ -2,6 +2,16 @@
 
 [Implementation plan and resources](../docs/10-dashboard-architecture.md)
 
+## Run the Phase 1 demo
+
+From this directory, run `npm ci` and `npm run dev`, then open the local URL Vite prints with `?demo=1`. Choose **Continue as demo operator**, select an SOS report, and inspect the details. This development-only demo uses synthetic incidents and an in-memory session. Run `npm run build` to type-check and produce the web assets in `dist/`.
+
+## Run the live operator dashboard
+
+The Render Docker build serves the dashboard at the backend's HTTPS root. Configure the existing OIDC client with that origin's `/auth/callback` and provision the operator's identity in the exercise Realm. Open the root, select **Sign in as operator**, and verify that the queue only contains incidents from the assigned Realm. Open a report to view its details and history, then select **Sign out** to end the RescueMesh session. The identity provider can retain its own login.
+
+For local API development, point `RESCUEMESH_DASHBOARD_DIST` to the absolute `dist/` path before starting FastAPI. Use HTTPS for testing real cookie-based sessions. [Deployment settings](../docs/DEPLOYMENT.md) · [OIDC configuration](../backend/README.md#operator-access)
+
 ## End-to-end flow
 
 ```mermaid

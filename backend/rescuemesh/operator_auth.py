@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote_plus, urlencode, urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import RedirectResponse
 import httpx
 import jwt
@@ -242,8 +242,13 @@ class OperatorSession:
             raise operator_forbidden()
 
     def require_write(self, supplied_csrf: str | None) -> None:
+        if self.role not in {"operator", "admin"}:
+            raise operator_forbidden()
+        self.require_csrf(supplied_csrf)
+
+    def require_csrf(self, supplied_csrf: str | None) -> None:
         if (
-            self.role not in {"operator", "admin"} or not supplied_csrf
+            not supplied_csrf
             or len(supplied_csrf) != 64 or not compare_digest(digest(supplied_csrf), self.csrf_hash)
         ):
             raise operator_forbidden()
@@ -289,3 +294,26 @@ def current_operator(response: Response, session: CurrentOperator) -> OperatorPr
     return OperatorProfile(
         userId=session.user_id, realmId=session.realm_id, role=session.role, csrfToken=session.csrf,
     )
+
+
+@router.post("/auth/logout", status_code=204, operation_id="endOperatorSession")
+def end_operator_session(
+    request: Request, session: CurrentOperator, db: Database,
+    csrf: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
+) -> Response:
+    session.require_csrf(csrf)
+    token = request.cookies[SESSION_COOKIE]
+    with db.begin() as conn:
+        conn.execute(update(operator_sessions).where(
+            operator_sessions.c.token_hash == digest(token),
+            operator_sessions.c.revoked_at.is_(None),
+        ).values(revoked_at=datetime.now(UTC)))
+    response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
+
+
+@router.get("/auth/status", operation_id="getOperatorAuthStatus")
+def operator_auth_status(request: Request, response: Response) -> dict[str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"configured": request.app.state.operator_oidc is not None}

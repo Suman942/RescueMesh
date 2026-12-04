@@ -16,4 +16,4 @@ RescueMesh is an Android-first disaster communication prototype. Nearby phones c
 - [Operator web dashboard flow diagram](dashboard_web/README.md#end-to-end-flow) and [implementation plan](docs/10-dashboard-architecture.md)
 - [Roadmap](docs/16-development-roadmap.md), [testing strategy](docs/14-testing-strategy.md), [demo plan](docs/18-competition-demo-plan.md) and [diagram catalog](docs/diagrams/README.md)
 
-The 24-development-day competition MVP uses the Android app as its frontend and synthetic incidents for the exercise. The demo verifies operator actions through the staging API. The web operator dashboard is a follow-on client. Delivery depends on contact opportunities and gateway availability.
+The competition exercise uses synthetic incidents. The Android app sends and relays SOS messages, and the operator web client provides sign-in, an incident queue and incident details. Operator acknowledgement is available through the staging API. Delivery depends on contact opportunities and gateway availability.

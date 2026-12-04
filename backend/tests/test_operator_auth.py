@@ -157,6 +157,24 @@ def test_operator_login_session_and_realm(operator_api):
     assert client.get("/v1/operators/me").status_code == 401
 
 
+def test_operator_logout_revokes_viewer_session_and_requires_csrf(operator_api):
+    client, db, settings, codes = operator_api
+    _, _, subject = provision(db, settings["ISSUER"], role="viewer")
+    assert client.get("/auth/status").json() == {"configured": True}
+    params = login_request(client, settings, codes, subject)
+    assert client.get("/auth/callback", params=params).status_code == 302
+    token = client.cookies.get(SESSION_COOKIE)
+    csrf = client.get("/v1/operators/me").json()["csrfToken"]
+
+    assert client.post("/auth/logout").status_code == 403
+    assert client.get("/v1/operators/me").status_code == 200
+    response = client.post("/auth/logout", headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 204
+    assert "Max-Age=0" in response.headers["set-cookie"]
+    client.cookies.set(SESSION_COOKIE, token, domain="app.example.test", path="/")
+    assert client.get("/v1/operators/me").status_code == 401
+
+
 def test_operator_rejects_wrong_browser_and_unprovisioned_identity(operator_api):
     client, db, settings, codes = operator_api
     _, _, subject = provision(db, settings["ISSUER"])

@@ -7,8 +7,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,9 +26,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun EnrollmentPanel(status: EnrollmentStatus, onEnroll: (String, String) -> Unit) {
+internal fun EnrollmentPanel(
+    status: EnrollmentStatus,
+    onEnroll: (String, String) -> Unit,
+    onEnrollAutomatically: (String) -> Unit,
+) {
     val defaultServer = stringResource(R.string.default_staging_url)
-    var server by rememberSaveable { mutableStateOf(defaultServer) }
+    var server by rememberSaveable(defaultServer) { mutableStateOf(defaultServer) }
+    LaunchedEffect(defaultServer) {
+        if (server.isBlank()) server = defaultServer
+    }
     var invitation by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.enrollment_title), style = MaterialTheme.typography.titleLarge)
@@ -43,6 +52,9 @@ internal fun EnrollmentPanel(status: EnrollmentStatus, onEnroll: (String, String
                 enabled = !working,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Button(onClick = { onEnrollAutomatically(server) }, enabled = !working && server.isNotBlank()) {
+                Text(stringResource(if (working) R.string.enrollment_working else R.string.enrollment_auto_submit))
+            }
             OutlinedTextField(
                 value = invitation,
                 onValueChange = { if (it.length <= 128) invitation = it },
@@ -53,14 +65,14 @@ internal fun EnrollmentPanel(status: EnrollmentStatus, onEnroll: (String, String
                 enabled = !working,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(
+            OutlinedButton(
                 onClick = {
                     onEnroll(server, invitation)
                     invitation = ""
                 },
                 enabled = !working && server.isNotBlank() && invitation.isNotBlank(),
             ) {
-                Text(stringResource(if (working) R.string.enrollment_working else R.string.enrollment_submit))
+                Text(stringResource(R.string.enrollment_submit))
             }
             if (status is EnrollmentStatus.Failed) {
                 Text(

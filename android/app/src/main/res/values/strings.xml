@@ -73,6 +73,9 @@
     <string name="enrollment_url">Trusted staging HTTPS URL</string>
     <string name="enrollment_invite">One-time invitation</string>
     <string name="enrollment_submit">Enroll this phone</string>
+    <string name="enrollment_auto_submit">Enroll automatically</string>
+    <string name="enrollment_auto_closed">Automatic enrollment is closed. Use a one-time invitation or try during the exercise window.</string>
+    <string name="enrollment_auto_full">The automatic enrollment window is full.</string>
     <string name="enrollment_working">Enrolling…</string>
     <string name="enrollment_registered">Enrolled at %1$s. Certificate expires %2$s.</string>
     <string name="enrollment_invalid">Check the staging HTTPS origin and invitation, then try again.</string>

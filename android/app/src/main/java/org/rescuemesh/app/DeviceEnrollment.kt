@@ -71,13 +71,16 @@ internal class DeviceEnrollment(context: Context) {
         SosEnvelopeSealer.seal(sos, registration, key)
     }
 
-    suspend fun enroll(baseUrl: String, invitation: String): EnrollmentStatus.Enrolled = withContext(Dispatchers.IO) {
+    suspend fun enroll(baseUrl: String, invitation: String? = null): EnrollmentStatus.Enrolled = withContext(Dispatchers.IO) {
         val base = validatedBase(baseUrl)
-        require(invitation.length in 1..128)
+        require(invitation == null || invitation.length in 1..128)
         val fixedBase = preferences.getString(BASE_URL, null)
         if (fixedBase != null && fixedBase != base) throw EnrollmentServerMismatch()
         val deviceId = preferences.getString(DEVICE_ID, null) ?: UUID.randomUUID().toString()
         check(preferences.edit().putString(DEVICE_ID, deviceId).commit())
+        val code = invitation ?: request(
+            base, "/v1/device-auth/enrollment-invite", 201, JSONObject().put("deviceId", deviceId),
+        ).getString("invitation").also { require(ISSUED_INVITATION.matches(it)) }
 
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!keyStore.containsAlias(KEY_ALIAS)) {
@@ -95,7 +98,7 @@ internal class DeviceEnrollment(context: Context) {
         val keyId = DeviceProof.keyId(jwk.getString("x"), jwk.getString("y"))
         val challenge = request(base, "/v1/device-auth/challenges", 201, JSONObject()
             .put("purpose", "enroll").put("deviceId", deviceId).put("publicKeyJwk", jwk)
-            .put("invite", invitation))
+            .put("invite", code))
         val realmId = UUID.fromString(challenge.getString("realmId")).toString()
         val proof = signChallenge(keyStore, challenge, deviceId, realmId, keyId, "enroll")
         // Keep the identity tied to this server once a registration may have committed.
@@ -258,6 +261,7 @@ internal class DeviceEnrollment(context: Context) {
         val BASE64_COORDINATE = Regex("[A-Za-z0-9_-]{43}")
         val COMPACT_TOKEN = Regex("[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+")
         val DETACHED_SIGNATURE = Regex("[A-Za-z0-9_-]+[.][.][A-Za-z0-9_-]+")
+        val ISSUED_INVITATION = Regex("[A-Za-z0-9_-]{43}")
     }
 }
 

@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                             onDisconnect = mesh::disconnect,
                             enrollmentContent = {
                                 val status by enrollment.status.collectAsStateWithLifecycle()
-                                EnrollmentPanel(status, enrollment::enroll)
+                                EnrollmentPanel(status, enrollment::enroll, enrollment::enrollAutomatically)
                                 if (status is EnrollmentStatus.Enrolled) {
                                     val preparation by mesh.relayPreparation.collectAsStateWithLifecycle()
                                     val received by mesh.relayInboxSize.collectAsStateWithLifecycle()

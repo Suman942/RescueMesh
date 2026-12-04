@@ -1,14 +1,15 @@
 from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
+import os
 import re
 from secrets import token_urlsafe
 from typing import Annotated, Literal
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 import jwt
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import Connection, Engine, insert, select, update
+from sqlalchemy import Connection, Engine, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from rescuemesh.device_credentials import DeviceCredentials, digest, key_id, public_jwk
@@ -54,6 +55,15 @@ class ChallengeRequest(Input):
     deviceId: UUID
     publicKeyJwk: PublicJwk
     invite: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+
+
+class SelfEnrollmentRequest(Input):
+    deviceId: UUID
+
+
+class SelfEnrollmentInvite(BaseModel):
+    invitation: str
+    expiresAt: datetime
 
 
 class Challenge(BaseModel):
@@ -118,6 +128,58 @@ def invite_unavailable() -> DeviceAuthError:
     return DeviceAuthError(403, "invite_unavailable", "Enrollment invitation is unavailable.")
 
 
+@router.post("/device-auth/enrollment-invite", status_code=201, operation_id="requestSelfEnrollmentInvite")
+def request_self_enrollment_invite(
+    body: SelfEnrollmentRequest, response: Response, config: Credentials, db: Database,
+) -> SelfEnrollmentInvite:
+    response.headers["Cache-Control"] = "no-store"
+    if body.deviceId.version != 4:
+        raise DeviceAuthError(422, "invalid_device_id", "Expected a UUIDv4 device ID.")
+    try:
+        realm = UUID(os.environ.get("RESCUEMESH_SELF_ENROLL_REALM_ID", ""))
+        closes = datetime.fromisoformat(os.environ.get("RESCUEMESH_SELF_ENROLL_UNTIL", ""))
+        limit = int(os.environ.get("RESCUEMESH_SELF_ENROLL_LIMIT", "0"))
+    except ValueError:
+        raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.") from None
+    if closes.utcoffset() is None or not 1 <= limit <= 10:
+        raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.")
+    closes = closes.astimezone(UTC)
+
+    invite_id = uuid5(NAMESPACE_URL, f"rescuemesh-self-enrollment/{realm}/{closes.isoformat()}/{body.deviceId}")
+    with db.begin() as conn:
+        # Serialize issuance so concurrent requests cannot exceed the window quota.
+        conn.execute(text("SELECT pg_advisory_xact_lock(1935761517, 2)"))
+        now = datetime.now(UTC)
+        if not now < closes <= now + timedelta(hours=1) or config.encryption_expires_at <= now:
+            raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.")
+        if conn.scalar(select(devices.c.id).where(devices.c.id == body.deviceId)) is not None:
+            raise DeviceAuthError(409, "device_conflict", "Device is already enrolled.")
+        existing = conn.execute(
+            select(invites.c.used_at).where(invites.c.id == invite_id).with_for_update()
+        ).first()
+        if existing is None:
+            issued = conn.scalar(select(func.count()).select_from(invites).where(
+                invites.c.realm_id == realm, invites.c.self_enroll_until == closes,
+            ))
+            if issued >= limit:
+                raise DeviceAuthError(429, "self_enrollment_full", "The exercise enrollment window is full.")
+        elif existing.used_at is not None:
+            raise DeviceAuthError(409, "invite_consumed", "Enrollment invitation was already used.")
+
+        token = token_urlsafe(32)
+        expires = min(closes, now + timedelta(minutes=2))
+        if existing is None:
+            conn.execute(insert(invites).values(
+                id=invite_id, realm_id=realm, token_hash=digest(token), expires_at=expires,
+                self_enroll_device_id=body.deviceId, self_enroll_until=closes,
+            ))
+        else:
+            conn.execute(update(invites).where(invites.c.id == invite_id).values(
+                token_hash=digest(token), expires_at=expires,
+            ))
+        return SelfEnrollmentInvite(invitation=token, expiresAt=expires)
+
+
 @router.post("/device-auth/challenges", status_code=201, operation_id="requestDeviceChallenge")
 def request_challenge(body: ChallengeRequest, config: Credentials, db: Database) -> Challenge:
     jwk = body.publicKeyJwk.model_dump()
@@ -142,7 +204,8 @@ def request_challenge(body: ChallengeRequest, config: Credentials, db: Database)
             invite = conn.execute(
                 select(invites).where(invites.c.token_hash == digest(body.invite))
             ).mappings().one_or_none()
-            if invite is None or invite["used_at"] is not None or invite["expires_at"] <= now:
+            if (invite is None or invite["used_at"] is not None or invite["expires_at"] <= now
+                    or invite["self_enroll_device_id"] not in (None, body.deviceId)):
                 raise invite_unavailable()
             realm_id, invite_id = invite["realm_id"], invite["id"]
         else:

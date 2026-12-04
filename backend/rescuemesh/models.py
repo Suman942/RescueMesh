@@ -28,6 +28,8 @@ enrollment_invites = Table(
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("used_at", DateTime(timezone=True)),
     Column("device_id", Uuid, ForeignKey("devices.id")),
+    Column("self_enroll_device_id", Uuid),
+    Column("self_enroll_until", DateTime(timezone=True)),
 )
 
 device_auth_challenges = Table(

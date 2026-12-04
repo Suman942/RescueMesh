@@ -19,12 +19,14 @@ internal class EnrollmentViewModel(private val enrollment: DeviceEnrollment) : V
     private val mutableStatus = MutableStateFlow<EnrollmentStatus>(enrollment.saved() ?: EnrollmentStatus.Ready)
     val status = mutableStatus.asStateFlow()
 
-    fun enroll(baseUrl: String, invitation: String) {
+    fun enrollAutomatically(baseUrl: String) = enroll(baseUrl, null)
+
+    fun enroll(baseUrl: String, invitation: String?) {
         if (mutableStatus.value == EnrollmentStatus.Working || mutableStatus.value is EnrollmentStatus.Enrolled) return
         mutableStatus.value = EnrollmentStatus.Working
         viewModelScope.launch {
             mutableStatus.value = try {
-                enrollment.enroll(baseUrl.trim(), invitation.trim())
+                enrollment.enroll(baseUrl.trim(), invitation?.trim())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -32,8 +34,9 @@ internal class EnrollmentViewModel(private val enrollment: DeviceEnrollment) : V
                     is URISyntaxException, is IllegalArgumentException -> R.string.enrollment_invalid
                     is EnrollmentServerMismatch -> R.string.enrollment_server_mismatch
                     is EnrollmentHttpException -> when (error.status) {
-                        403 -> R.string.enrollment_invite_failed
+                        403, 404 -> if (invitation == null) R.string.enrollment_auto_closed else R.string.enrollment_invite_failed
                         409 -> R.string.enrollment_conflict
+                        429 -> if (invitation == null) R.string.enrollment_auto_full else R.string.enrollment_failed
                         else -> R.string.enrollment_failed
                     }
                     else -> R.string.enrollment_failed

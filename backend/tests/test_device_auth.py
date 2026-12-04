@@ -90,6 +90,38 @@ def proof(challenge, device_id, jwk, signing_key, purpose, **overrides):
     }
 
 
+def test_one_tap_enrollment_is_closed_by_default_and_limited_to_the_exercise(device_api, monkeypatch):
+    client, _, _, _ = device_api
+    path = "/v1/device-auth/enrollment-invite"
+    a, b, extra = (str(uuid4()) for _ in range(3))
+    for name in ("REALM_ID", "UNTIL", "LIMIT"):
+        monkeypatch.delenv(f"RESCUEMESH_SELF_ENROLL_{name}", raising=False)
+    assert client.post(path, json={"deviceId": a}).status_code == 403
+
+    realm = str(uuid4())
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_REALM_ID", realm)
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_UNTIL", (datetime.now(UTC) + timedelta(minutes=10)).isoformat())
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_LIMIT", "2")
+    first = client.post(path, json={"deviceId": a})
+    assert first.status_code == 201 and first.headers["Cache-Control"] == "no-store"
+    retried = client.post(path, json={"deviceId": a})
+    second = client.post(path, json={"deviceId": b})
+    assert retried.status_code == second.status_code == 201
+    assert client.post(path, json={"deviceId": extra}).status_code == 429
+
+    a_key = ec.generate_private_key(ec.SECP256R1())
+    a_jwk = public_jwk(a_key.public_key())
+    a_code = retried.json()["invitation"]
+    assert request_challenge(client, "enroll", b, a_jwk, a_code).status_code == 403
+    assert request_challenge(client, "enroll", a, a_jwk, first.json()["invitation"]).status_code == 403
+    challenge = request_challenge(client, "enroll", a, a_jwk, a_code)
+    assert challenge.status_code == 201 and challenge.json()["realmId"] == realm
+    enrolled = client.post("/v1/devices", json=proof(challenge.json(), a, a_jwk, a_key, "enroll"))
+    assert enrolled.status_code == 201 and enrolled.json()["realmId"] == realm
+    assert client.post(path, json={"deviceId": a}).status_code == 409
+    assert request_challenge(client, "enroll", a, a_jwk, a_code).status_code == 403
+
+
 def test_enrollment_and_token_require_live_unused_proof(device_api):
     client, db, issuer, server_key = device_api
     invite, realm = new_invite(db)

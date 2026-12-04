@@ -55,11 +55,39 @@ python -m rescuemesh.create_invite <exercise-realm-uuid>
 Remove-Item Env:RESCUEMESH_DATABASE_URL
 ```
 
-The expected revision is `0005 (head)`. The invitation is printed once and expires after 24 hours. Give it only to the intended phone owner. For a new exercise realm, obtain a UUID with `[guid]::NewGuid()`. Use the same realm for the phones and any operator. A test run with pytest uses a disposable database via `RESCUEMESH_TEST_DATABASE_URL`.
+The expected revision is `0006 (head)`. The invitation is printed once and expires after 24 hours. Give it only to the intended phone owner. For a new exercise realm, obtain a UUID with `[guid]::NewGuid()`. Use the same realm for the phones and any operator. A test run with pytest uses a disposable database via `RESCUEMESH_TEST_DATABASE_URL`.
+
+### One-tap staging enrollment
+
+Automatic enrollment is closed by default. To open a supervised demo window, set these environment variables in Render and redeploy.
+
+- `RESCUEMESH_SELF_ENROLL_REALM_ID` is the shared exercise UUID. Reuse the existing exercise realm if you want a new phone to relay with a phone that is already enrolled.
+- `RESCUEMESH_SELF_ENROLL_UNTIL` is an ISO 8601 timestamp with a time zone. Choose a time within the next hour.
+- `RESCUEMESH_SELF_ENROLL_LIMIT` is the number of distinct phones that may request a code in that window. Use `2` for two new phones, or `1` if one is already enrolled.
+
+On each new phone, stay online and open **Mesh → Staging device enrollment → Enroll automatically**. The app uses the displayed HTTPS URL, requests a two-minute device-bound invitation, and submits it through the existing enrollment challenge. It shows **Enrolled at** on success. Codes are issued directly to the app and stored as hashes on the backend. A repeat request by the same phone replaces its unused code without claiming a second slot. The manual invitation field stays available.
+
+```mermaid
+sequenceDiagram
+    actor Owner as Phone owner
+    participant App as RescueMesh
+    participant API as Staging API
+    Owner->>App: Tap Enroll automatically
+    App->>API: Request invitation for this phone
+    API->>API: Check exercise window and phone limit
+    API-->>App: Return short-lived invitation
+    App->>API: Request challenge with invitation and public key
+    API-->>App: Return challenge
+    App->>API: Send signed proof
+    API-->>App: Return device certificate
+    App-->>Owner: Show Enrolled at
+```
+
+The public endpoint admits any client that claims an available slot during the window. Use a short window for a supervised staging exercise, then let it expire or remove the settings. Enrollment with a manually issued invitation uses its existing access rules.
 
 ## Android staging and hosted smoke checks
 
-1. From `android/`, run `./gradlew.bat :app:assembleDebug "-PrescueMeshStagingUrl=$stagingUrl"` in PowerShell, where `$stagingUrl` is the verified HTTPS origin without a path. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A build without the property retains the editable enrollment form with an empty default.
+1. From `android/`, run `./gradlew.bat :app:assembleDebug` in PowerShell. Debug builds prefill the RescueMesh Render HTTPS origin. Use `"-PrescueMeshStagingUrl=$stagingUrl"` to override it with another verified HTTPS origin, or `-PrescueMeshStagingUrl=` for an empty field. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. The URL field stays editable.
 2. Open `/health/ready` on the phone before enrolling. Open **Mesh → Staging device enrollment**, check the HTTPS URL, paste the invitation, and verify that the panel says **Enrolled at**. If a submission times out after the server might have accepted it, check enrollment with the operator before requesting another invitation.
 3. Disable internet, save an **Evacuation** test SOS, and check **Queued locally for mesh delivery** in History. Restart the app and confirm the same entry remains. Repeat the independent two-phone drill offline.
 4. For hosted API sync, use signed and encrypted **synthetic** fixtures following [the API contract](api/openapi.yaml) and [the local integration suite](../backend/tests/test_device_auth.py). Get a device token, submit through `/v1/sos` or `/v1/sync`, and repeat the same signed envelope. Check that both accepted submissions identify the same incident and signed receipt and that an unauthorized request is rejected. Android forwarding and automatic gateway sync remain separate work.
@@ -77,7 +105,7 @@ The expected revision is `0005 (head)`. The invitation is printed once and expir
 
 ## Competition checklist
 
-- Confirm both dashboards still show Free and the backend is at migration `0005`.
+- Confirm both dashboards still show Free and the backend is at migration `0006`.
 - Open readiness and Swagger on the demo network. Pre-enroll phones while online and keep one unused invitation available.
 - Use synthetic SOS details. Verify offline queueing after restart and demonstrate the independent two-phone drill.
 - Verify duplicate API submissions, operator acknowledgement, and origin status when those live integrations have been exercised.

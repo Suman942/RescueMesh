@@ -16,6 +16,16 @@ android {
         versionName = "0.1"
         resValue("string", "default_staging_url", providers.gradleProperty("rescueMeshStagingUrl").orElse("").get())
     }
+    buildTypes {
+        debug {
+            resValue(
+                "string",
+                "default_staging_url",
+                providers.gradleProperty("rescueMeshStagingUrl")
+                    .orElse("https://rescuemesh-backend-lwri.onrender.com").get(),
+            )
+        }
+    }
     buildFeatures {
         compose = true
         resValues = true

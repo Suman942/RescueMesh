@@ -153,6 +153,26 @@ class MeshSessionViewModelTest {
         assertEquals(DrillReceipt("Other", SosCategory.SUPPLIES, saved = true), viewModel.receipt.value)
     }
 
+    @Test
+    fun enrollmentResetStopsMeshAndBlocksRestartUntilFinished() = runTest {
+        val transport = FakeTransport()
+        val viewModel = MeshSessionViewModel(transport, "Phone 1234") { true }
+        transport.markConnected()
+        viewModel.sendDemo("peer", SosCategory.SUPPLIES)
+
+        viewModel.prepareEnrollmentReset()
+        assertEquals(SessionPhase.IDLE, viewModel.state.value.session)
+        assertEquals(emptyList<Peer>(), viewModel.state.value.peers)
+        assertNull(viewModel.delivery.value)
+        assertEquals(RelayPreparation.NEEDS_SETUP, viewModel.relayPreparation.value)
+
+        viewModel.start()
+        assertEquals(SessionPhase.IDLE, viewModel.state.value.session)
+        viewModel.finishEnrollmentReset()
+        viewModel.start()
+        assertEquals(SessionPhase.ACTIVE, viewModel.state.value.session)
+    }
+
     private class FakeTransport : MeshTransport {
         override val state = MutableStateFlow(TransportState())
         override val events = MutableSharedFlow<TransportEvent>()

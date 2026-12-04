@@ -15,9 +15,11 @@ android {
         versionCode = 1
         versionName = "0.1"
         resValue("string", "default_staging_url", providers.gradleProperty("rescueMeshStagingUrl").orElse("").get())
+        resValue("bool", "allow_enrollment_reset", providers.gradleProperty("rescueMeshAllowEnrollmentReset").orElse("false").get())
     }
     buildTypes {
         debug {
+            resValue("bool", "allow_enrollment_reset", "true")
             resValue(
                 "string",
                 "default_staging_url",

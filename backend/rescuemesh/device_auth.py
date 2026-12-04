@@ -20,6 +20,7 @@ router = APIRouter(prefix="/v1")
 PROOF_AUDIENCE = "rescuemesh-device-proof"
 API_AUDIENCE = "rescuemesh-device-api"
 CERT_AUDIENCE = "rescuemesh-mesh-peer"
+OPEN_ENROLLMENT_REQUESTS_PER_MINUTE = 30
 Nonce = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
@@ -137,21 +138,32 @@ def request_self_enrollment_invite(
         raise DeviceAuthError(422, "invalid_device_id", "Expected a UUIDv4 device ID.")
     try:
         realm = UUID(os.environ.get("RESCUEMESH_SELF_ENROLL_REALM_ID", ""))
-        closes = datetime.fromisoformat(os.environ.get("RESCUEMESH_SELF_ENROLL_UNTIL", ""))
-        limit = int(os.environ.get("RESCUEMESH_SELF_ENROLL_LIMIT", "0"))
+        always_open = os.environ.get("RESCUEMESH_SELF_ENROLL_ALWAYS_OPEN", "") == "true"
+        if not always_open:
+            closes = datetime.fromisoformat(os.environ.get("RESCUEMESH_SELF_ENROLL_UNTIL", ""))
+            limit = int(os.environ.get("RESCUEMESH_SELF_ENROLL_LIMIT", "0"))
+            if closes.utcoffset() is None or not 1 <= limit <= 10:
+                raise ValueError("Invalid enrollment window.")
+            closes = closes.astimezone(UTC)
     except ValueError:
         raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.") from None
-    if closes.utcoffset() is None or not 1 <= limit <= 10:
-        raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.")
-    closes = closes.astimezone(UTC)
 
-    invite_id = uuid5(NAMESPACE_URL, f"rescuemesh-self-enrollment/{realm}/{closes.isoformat()}/{body.deviceId}")
     with db.begin() as conn:
-        # Serialize issuance so concurrent requests cannot exceed the window quota.
+        # Serialize issuance so concurrent requests cannot exceed the quota.
         conn.execute(text("SELECT pg_advisory_xact_lock(1935761517, 2)"))
         now = datetime.now(UTC)
-        if not now < closes <= now + timedelta(hours=1) or config.encryption_expires_at <= now:
+        if config.encryption_expires_at <= now:
             raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.")
+        if always_open:
+            # Store the minute boundary as the quota window identifier. Automatic invitations
+            # can still be redeemed for two minutes, even after that quota resets.
+            closes = now.replace(second=59, microsecond=999999)
+            limit = OPEN_ENROLLMENT_REQUESTS_PER_MINUTE
+        elif not now < closes <= now + timedelta(hours=1):
+            raise DeviceAuthError(403, "self_enrollment_closed", "Self-enrollment is closed.")
+        invite_id = uuid5(
+            NAMESPACE_URL, f"rescuemesh-self-enrollment/{realm}/{closes.isoformat()}/{body.deviceId}",
+        )
         if conn.scalar(select(devices.c.id).where(devices.c.id == body.deviceId)) is not None:
             raise DeviceAuthError(409, "device_conflict", "Device is already enrolled.")
         existing = conn.execute(
@@ -162,12 +174,14 @@ def request_self_enrollment_invite(
                 invites.c.realm_id == realm, invites.c.self_enroll_until == closes,
             ))
             if issued >= limit:
-                raise DeviceAuthError(429, "self_enrollment_full", "The exercise enrollment window is full.")
+                raise DeviceAuthError(429, "self_enrollment_full", "The enrollment issuance limit was reached.")
         elif existing.used_at is not None:
             raise DeviceAuthError(409, "invite_consumed", "Enrollment invitation was already used.")
 
         token = token_urlsafe(32)
-        expires = min(closes, now + timedelta(minutes=2))
+        expires = min(now + timedelta(minutes=2), config.encryption_expires_at)
+        if not always_open:
+            expires = min(closes, expires)
         if existing is None:
             conn.execute(insert(invites).values(
                 id=invite_id, realm_id=realm, token_hash=digest(token), expires_at=expires,

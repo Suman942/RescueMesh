@@ -9,24 +9,59 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 internal sealed interface EnrollmentStatus {
-    data object Ready : EnrollmentStatus
+    data object NotEnrolled : EnrollmentStatus
     data object Working : EnrollmentStatus
+    data object Resetting : EnrollmentStatus
     data class Enrolled(val baseUrl: String, val certificateExpiry: String) : EnrollmentStatus
     data class Failed(val message: Int) : EnrollmentStatus
 }
 
-internal class EnrollmentViewModel(private val enrollment: DeviceEnrollment) : ViewModel() {
-    private val mutableStatus = MutableStateFlow<EnrollmentStatus>(enrollment.saved() ?: EnrollmentStatus.Ready)
+internal class EnrollmentViewModel(
+    saved: EnrollmentStatus.Enrolled?,
+    val configuredServer: () -> String?,
+    val canReset: () -> Boolean,
+    private val enrollDevice: suspend (String, String?) -> EnrollmentStatus.Enrolled,
+    private val resetDevice: suspend () -> Unit,
+) : ViewModel() {
+    constructor(enrollment: DeviceEnrollment) : this(
+        enrollment.saved(), enrollment::configuredServer, enrollment::canReset,
+        enrollment::enroll, enrollment::reset,
+    )
+
+    private val mutableStatus = MutableStateFlow<EnrollmentStatus>(saved ?: EnrollmentStatus.NotEnrolled)
     val status = mutableStatus.asStateFlow()
+
+    fun reset(prepare: suspend () -> Unit, finish: () -> Unit) {
+        if (isBusy() || !canReset()) return
+        mutableStatus.value = EnrollmentStatus.Resetting
+        viewModelScope.launch {
+            val result = try {
+                prepare()
+                resetDevice()
+                EnrollmentStatus.NotEnrolled
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                EnrollmentStatus.Failed(R.string.enrollment_reset_failed)
+            } finally {
+                finish()
+            }
+            mutableStatus.value = result
+        }
+    }
+
+    private fun isBusy() =
+        status.value == EnrollmentStatus.Working || status.value == EnrollmentStatus.Resetting
 
     fun enrollAutomatically(baseUrl: String) = enroll(baseUrl, null)
 
     fun enroll(baseUrl: String, invitation: String?) {
-        if (mutableStatus.value == EnrollmentStatus.Working || mutableStatus.value is EnrollmentStatus.Enrolled) return
+        if (isBusy() || status.value is EnrollmentStatus.Enrolled ||
+            status.value == EnrollmentStatus.Failed(R.string.enrollment_reset_failed)) return
         mutableStatus.value = EnrollmentStatus.Working
         viewModelScope.launch {
             mutableStatus.value = try {
-                enrollment.enroll(baseUrl.trim(), invitation?.trim())
+                enrollDevice(baseUrl.trim(), invitation?.trim())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

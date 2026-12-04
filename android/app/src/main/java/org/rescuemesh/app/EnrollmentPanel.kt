@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,29 +32,61 @@ internal fun EnrollmentPanel(
     status: EnrollmentStatus,
     onEnroll: (String, String) -> Unit,
     onEnrollAutomatically: (String) -> Unit,
+    configuredServer: String?,
+    canReset: Boolean,
+    onReset: () -> Unit,
 ) {
     val defaultServer = stringResource(R.string.default_staging_url)
-    var server by rememberSaveable(defaultServer) { mutableStateOf(defaultServer) }
-    LaunchedEffect(defaultServer) {
-        if (server.isBlank()) server = defaultServer
+    val preferredServer = configuredServer ?: defaultServer
+    var server by rememberSaveable(defaultServer) { mutableStateOf(preferredServer) }
+    LaunchedEffect(preferredServer) {
+        if (configuredServer != null || server.isBlank()) server = preferredServer
     }
     var invitation by remember { mutableStateOf("") }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    if (confirmReset && canReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(stringResource(R.string.enrollment_reset_title)) },
+            text = { Text(stringResource(R.string.enrollment_reset_confirmation)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    invitation = ""
+                    onReset()
+                }) { Text(stringResource(R.string.enrollment_reset_title)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.enrollment_title), style = MaterialTheme.typography.titleLarge)
         if (status is EnrollmentStatus.Enrolled) {
             Text(stringResource(R.string.enrollment_registered, status.baseUrl, status.certificateExpiry))
+        } else if (status == EnrollmentStatus.Resetting) {
+            Text(stringResource(R.string.enrollment_reset_working),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         } else {
             val working = status == EnrollmentStatus.Working
+            val enrollmentEnabled = !working && status != EnrollmentStatus.Failed(R.string.enrollment_reset_failed)
+            if (status == EnrollmentStatus.NotEnrolled) {
+                Text(stringResource(R.string.enrollment_not_enrolled),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
             OutlinedTextField(
                 value = server,
                 onValueChange = { server = it },
                 label = { Text(stringResource(R.string.enrollment_url)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 singleLine = true,
-                enabled = !working,
+                enabled = enrollmentEnabled,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { onEnrollAutomatically(server) }, enabled = !working && server.isNotBlank()) {
+            Button(onClick = { onEnrollAutomatically(server) }, enabled = enrollmentEnabled && server.isNotBlank()) {
                 Text(stringResource(if (working) R.string.enrollment_working else R.string.enrollment_auto_submit))
             }
             OutlinedTextField(
@@ -62,7 +96,7 @@ internal fun EnrollmentPanel(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
-                enabled = !working,
+                enabled = enrollmentEnabled,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(
@@ -70,7 +104,7 @@ internal fun EnrollmentPanel(
                     onEnroll(server, invitation)
                     invitation = ""
                 },
-                enabled = !working && server.isNotBlank() && invitation.isNotBlank(),
+                enabled = enrollmentEnabled && server.isNotBlank() && invitation.isNotBlank(),
             ) {
                 Text(stringResource(R.string.enrollment_submit))
             }
@@ -80,6 +114,11 @@ internal fun EnrollmentPanel(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
+            }
+        }
+        if (canReset && status != EnrollmentStatus.Working && status != EnrollmentStatus.Resetting) {
+            OutlinedButton(onClick = { confirmReset = true }) {
+                Text(stringResource(R.string.enrollment_reset_title))
             }
         }
     }

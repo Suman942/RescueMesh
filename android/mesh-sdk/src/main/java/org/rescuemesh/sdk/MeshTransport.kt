@@ -14,6 +14,7 @@ interface MeshTransport {
 
     fun start(displayName: String)
     fun stop()
+    suspend fun stopAndAwait() = stop()
     fun connect(peerId: String)
     fun confirmConnection(peerId: String, matches: Boolean)
     fun disconnect(peerId: String)

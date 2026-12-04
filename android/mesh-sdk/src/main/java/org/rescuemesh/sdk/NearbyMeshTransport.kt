@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /** Foreground-only direct transport. A peer is usable after both users confirm the same code. */
 class NearbyMeshTransport(
@@ -71,6 +73,13 @@ class NearbyMeshTransport(
 
     override fun stop() {
         main.post { stopSession() }
+    }
+
+    override suspend fun stopAndAwait(): Unit = suspendCancellableCoroutine { continuation ->
+        main.post {
+            stopSession()
+            continuation.resume(Unit)
+        }
     }
 
     override fun connect(peerId: String) = withSession {

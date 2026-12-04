@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,6 +61,8 @@ internal class MeshSessionViewModel(
     val acceptedRelayCount = (relay?.observeAcceptedSize() ?: flowOf(0))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     private var relayCredentials: RelayCredentials? = null
+    private var relayPreparationJob: Job? = null
+    private var resettingEnrollment = false
 
     init {
         viewModelScope.launch {
@@ -67,7 +71,7 @@ internal class MeshSessionViewModel(
                     is TransportEvent.Error -> mutableFeedback.value = MeshFeedback.TransportError(event.message)
                     is TransportEvent.Received -> {
                         if (event.bytes.firstOrNull() == '{'.code.toByte() && relay != null) {
-                            runRelay { relay.receive(event, relayCredentials) }
+                            if (!resettingEnrollment) runRelay { relay.receive(event, relayCredentials) }
                         } else {
                             receiveDemo(event.peerId, event.bytes)
                         }
@@ -77,7 +81,7 @@ internal class MeshSessionViewModel(
             }
         }
         if (relay != null) {
-            viewModelScope.launch { loadRelayCredentials() }
+            relayPreparationJob = viewModelScope.launch { loadRelayCredentials() }
             viewModelScope.launch {
                 transport.state.collectLatest { state ->
                     if (state.peers.none { it.link != null }) {
@@ -85,7 +89,7 @@ internal class MeshSessionViewModel(
                         return@collectLatest
                     }
                     while (true) {
-                        runRelay { relay.tick(relayCredentials) }
+                        if (!resettingEnrollment) runRelay { relay.tick(relayCredentials) }
                         delay(2_000)
                     }
                 }
@@ -95,9 +99,10 @@ internal class MeshSessionViewModel(
 
     fun prepareRelay() {
         val client = relay ?: return
-        if (relayPreparation.value == RelayPreparation.PREPARING) return
+        if (resettingEnrollment || relayPreparation.value == RelayPreparation.PREPARING) return
         mutableRelayPreparation.value = RelayPreparation.PREPARING
-        viewModelScope.launch {
+        relayPreparationJob?.cancel()
+        relayPreparationJob = viewModelScope.launch {
             if (runRelay { client.prepare() }) loadRelayCredentials()
             else mutableRelayPreparation.value = RelayPreparation.FAILED
         }
@@ -121,6 +126,7 @@ internal class MeshSessionViewModel(
     }
 
     fun start() {
+        if (resettingEnrollment) return
         mutableFeedback.value = null
         transport.start(displayName)
     }
@@ -130,11 +136,30 @@ internal class MeshSessionViewModel(
     }
 
     fun stop() {
+        clearSessionFeedback()
+        transport.stop()
+    }
+
+    suspend fun prepareEnrollmentReset() {
+        resettingEnrollment = true
+        relayCredentials = null
+        clearSessionFeedback()
+        transport.stopAndAwait()
+        relayPreparationJob?.cancelAndJoin()
+        relayCredentials = null
+        relay?.tick(null)
+        mutableRelayPreparation.value = RelayPreparation.NEEDS_SETUP
+    }
+
+    fun finishEnrollmentReset() {
+        resettingEnrollment = false
+    }
+
+    private fun clearSessionFeedback() {
         mutableFeedback.value = null
         mutableDelivery.value = null
         mutableReceipt.value = null
         pendingDemo = null
-        transport.stop()
     }
 
     fun connect(peerId: String) {

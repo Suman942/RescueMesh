@@ -17,6 +17,7 @@ import rfc8785
 from sqlalchemy import insert, select, update
 
 from rescuemesh.database import create_database_engine, database_url
+from rescuemesh import device_auth
 from rescuemesh.device_auth import API_AUDIENCE, CERT_AUDIENCE, PROOF_AUDIENCE
 from rescuemesh.device_credentials import digest, key_id, public_jwk
 from rescuemesh.main import app
@@ -94,7 +95,7 @@ def test_one_tap_enrollment_is_closed_by_default_and_limited_to_the_exercise(dev
     client, _, _, _ = device_api
     path = "/v1/device-auth/enrollment-invite"
     a, b, extra = (str(uuid4()) for _ in range(3))
-    for name in ("REALM_ID", "UNTIL", "LIMIT"):
+    for name in ("REALM_ID", "UNTIL", "LIMIT", "ALWAYS_OPEN"):
         monkeypatch.delenv(f"RESCUEMESH_SELF_ENROLL_{name}", raising=False)
     assert client.post(path, json={"deviceId": a}).status_code == 403
 
@@ -120,6 +121,50 @@ def test_one_tap_enrollment_is_closed_by_default_and_limited_to_the_exercise(dev
     assert enrolled.status_code == 201 and enrolled.json()["realmId"] == realm
     assert client.post(path, json={"deviceId": a}).status_code == 409
     assert request_challenge(client, "enroll", a, a_jwk, a_code).status_code == 403
+
+
+def test_open_enrollment_shares_realm_and_resets_issuance_limit(device_api, monkeypatch):
+    client, _, issuer, server_key = device_api
+    realm = str(uuid4())
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_REALM_ID", realm)
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_ALWAYS_OPEN", "true")
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_UNTIL", "2000-01-01T00:00:00+00:00")
+    monkeypatch.setenv("RESCUEMESH_SELF_ENROLL_LIMIT", "1")
+    monkeypatch.setattr(device_auth, "OPEN_ENROLLMENT_REQUESTS_PER_MINUTE", 2)
+
+    class EnrollmentClock(datetime):
+        instant = datetime.now(UTC)
+
+        @classmethod
+        def now(cls, tz):
+            return cls.instant.astimezone(tz)
+
+    monkeypatch.setattr(device_auth, "datetime", EnrollmentClock)
+    path = "/v1/device-auth/enrollment-invite"
+    certificates = []
+    for _ in range(2):
+        device_id = str(uuid4())
+        key = ec.generate_private_key(ec.SECP256R1())
+        jwk = public_jwk(key.public_key())
+        invite = client.post(path, json={"deviceId": device_id})
+        assert invite.status_code == 201
+        challenge = request_challenge(client, "enroll", device_id, jwk, invite.json()["invitation"])
+        assert challenge.status_code == 201 and challenge.json()["realmId"] == realm
+        enrolled = client.post("/v1/devices", json=proof(challenge.json(), device_id, jwk, key, "enroll"))
+        assert enrolled.status_code == 201
+        certificate = jwt.decode(
+            enrolled.json()["deviceCertificate"], server_key,
+            algorithms=["ES256"], audience=CERT_AUDIENCE, issuer=issuer,
+        )
+        assert certificate["sub"] == device_id and certificate["realmId"] == realm
+        assert certificate["publicKeyJwk"] == jwk
+        certificates.append(certificate)
+
+    assert certificates[0]["jti"] != certificates[1]["jti"]
+    extra = {"deviceId": str(uuid4())}
+    assert client.post(path, json=extra).status_code == 429
+    EnrollmentClock.instant += timedelta(minutes=1)
+    assert client.post(path, json=extra).status_code == 201
 
 
 def test_enrollment_and_token_require_live_unused_proof(device_api):

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -30,6 +31,12 @@ internal class OriginStatusViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(OriginStatusState())
     val state = mutableState.asStateFlow()
+    private var refreshJob: Job? = null
+
+    fun clear() {
+        refreshJob?.cancel()
+        mutableState.value = OriginStatusState()
+    }
 
     fun refresh(messageId: String) {
         if (state.value.refreshing) return
@@ -40,7 +47,7 @@ internal class OriginStatusViewModel(
             return
         }
         mutableState.value = state.value.copy(refreshing = true, error = null)
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             mutableState.value = try {
                 val result = fetch(id)
                 val previous = state.value.latest

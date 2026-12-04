@@ -103,7 +103,7 @@ paths:
   /v1/device-auth/enrollment-invite:
     post:
       operationId: requestSelfEnrollmentInvite
-      summary: Issue a short-lived invitation during a configured staging enrollment window
+      summary: Issue a short-lived invitation when staging self-enrollment is enabled
       security: []
       requestBody:
         required: true
@@ -130,7 +130,7 @@ paths:
         '409':
           description: Device already enrolled or invitation consumed
         '429':
-          description: The exercise enrollment window is full
+          description: The current enrollment issuance limit was reached
   /v1/device-auth/challenges:
     post:
       operationId: requestDeviceChallenge

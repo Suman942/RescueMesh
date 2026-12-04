@@ -115,7 +115,20 @@ class MainActivity : ComponentActivity() {
                             onDisconnect = mesh::disconnect,
                             enrollmentContent = {
                                 val status by enrollment.status.collectAsStateWithLifecycle()
-                                EnrollmentPanel(status, enrollment::enroll, enrollment::enrollAutomatically)
+                                EnrollmentPanel(
+                                    status, enrollment::enroll, enrollment::enrollAutomatically,
+                                    configuredServer = enrollment.configuredServer(),
+                                    canReset = resources.getBoolean(R.bool.allow_enrollment_reset) && enrollment.canReset(),
+                                    onReset = {
+                                        enrollment.reset(
+                                            prepare = {
+                                                mesh.prepareEnrollmentReset()
+                                                incident.clear()
+                                            },
+                                            finish = mesh::finishEnrollmentReset,
+                                        )
+                                    },
+                                )
                                 if (status is EnrollmentStatus.Enrolled) {
                                     val preparation by mesh.relayPreparation.collectAsStateWithLifecycle()
                                     val received by mesh.relayInboxSize.collectAsStateWithLifecycle()
@@ -154,7 +167,7 @@ private val MeshSessionViewModelFactory = viewModelFactory {
         MeshSessionViewModel(
             transport,
             app.getString(R.string.mesh_device_alias, Random.nextInt(1000, 10000)),
-            relay = QueuedSosRelay(transport, DeviceEnrollment(app), app.sosRepository),
+            relay = QueuedSosRelay(transport, app.enrollment, app.sosRepository),
             sentDrillStore = app.sosRepository,
             receivedStore = app.sosRepository,
         )
@@ -169,13 +182,16 @@ private val RescueViewModelFactory = viewModelFactory {
 }
 
 private val EnrollmentViewModelFactory = viewModelFactory {
-    initializer { EnrollmentViewModel(DeviceEnrollment(checkNotNull(this[APPLICATION_KEY]))) }
+    initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
+        EnrollmentViewModel(app.enrollment)
+    }
 }
 
 private val OriginStatusViewModelFactory = viewModelFactory {
     initializer {
-        val client = DeviceEnrollment(checkNotNull(this[APPLICATION_KEY]))
-        OriginStatusViewModel(client::fetchIncidentStatus)
+        val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
+        OriginStatusViewModel(app.enrollment::fetchIncidentStatus)
     }
 }
 

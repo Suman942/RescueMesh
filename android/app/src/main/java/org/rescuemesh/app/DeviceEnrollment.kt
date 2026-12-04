@@ -17,6 +17,8 @@ import java.time.Instant
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.rescuemesh.sdk.protocol.FrameDecodeResult
@@ -24,6 +26,22 @@ import org.rescuemesh.sdk.protocol.MeshEnvelopeCodec
 
 internal class DeviceEnrollment(context: Context) {
     private val preferences = context.getSharedPreferences("staging_enrollment", Context.MODE_PRIVATE)
+    private val storageLock = Mutex()
+
+    fun configuredServer(): String? = preferences.getString(BASE_URL, null) ?: saved()?.baseUrl
+
+    fun canReset(): Boolean = preferences.contains(DEVICE_ID) || preferences.contains(REGISTRATION)
+
+    suspend fun reset() = withContext(Dispatchers.IO) {
+        storageLock.withLock {
+            val server = configuredServer()
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+            val editor = preferences.edit().remove(REGISTRATION).remove(DEVICE_ID)
+            if (server != null) editor.putString(BASE_URL, server)
+            check(editor.commit())
+        }
+    }
 
     fun saved(): EnrollmentStatus.Enrolled? = preferences.getString(REGISTRATION, null)?.let {
         val stored = JSONObject(it)
@@ -38,6 +56,10 @@ internal class DeviceEnrollment(context: Context) {
     }
 
     suspend fun prepareRelay() = withContext(Dispatchers.IO) {
+        storageLock.withLock { prepareRelayBlocking() }
+    }
+
+    private fun prepareRelayBlocking() {
         val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
         val base = validatedBase(registration.getString("baseUrl"))
         val trust = request(base, "/v1/device-auth/peer-trust", 200)
@@ -60,8 +82,8 @@ internal class DeviceEnrollment(context: Context) {
         return RelayCredentials(verifier, certificate, identity, store.getKey(KEY_ALIAS, null) as PrivateKey)
     }
 
-    suspend fun sealForOutbox(sos: TestSos): ByteArray? = withContext(Dispatchers.IO) {
-        val stored = preferences.getString(REGISTRATION, null) ?: return@withContext null
+    suspend fun sealForOutbox(sos: TestSos): ByteArray? = withEnrollmentStorage {
+        val stored = preferences.getString(REGISTRATION, null) ?: return@withEnrollmentStorage null
         val registration = JSONObject(stored)
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val publicKey = publicKeyJwk(keyStore)
@@ -72,6 +94,10 @@ internal class DeviceEnrollment(context: Context) {
     }
 
     suspend fun enroll(baseUrl: String, invitation: String? = null): EnrollmentStatus.Enrolled = withContext(Dispatchers.IO) {
+        storageLock.withLock { enrollBlocking(baseUrl, invitation) }
+    }
+
+    private fun enrollBlocking(baseUrl: String, invitation: String?): EnrollmentStatus.Enrolled {
         val base = validatedBase(baseUrl)
         require(invitation == null || invitation.length in 1..128)
         val fixedBase = preferences.getString(BASE_URL, null)
@@ -117,10 +143,10 @@ internal class DeviceEnrollment(context: Context) {
         OffsetDateTime.parse(expiration)
         registered.put("baseUrl", base)
         check(preferences.edit().putString(REGISTRATION, registered.toString()).commit())
-        EnrollmentStatus.Enrolled(base, expiration)
+        return EnrollmentStatus.Enrolled(base, expiration)
     }
 
-    suspend fun fetchIncidentStatus(id: UUID): OriginIncidentStatus = withContext(Dispatchers.IO) {
+    suspend fun fetchIncidentStatus(id: UUID): OriginIncidentStatus = withEnrollmentStorage {
         val registration = JSONObject(checkNotNull(preferences.getString(REGISTRATION, null)))
         val base = validatedBase(registration.getString("baseUrl"))
         val response = request(base, "/v1/devices/me/sos/$id", 200, bearer = deviceToken(base, registration))
@@ -131,7 +157,7 @@ internal class DeviceEnrollment(context: Context) {
         OriginIncidentStatus(id, phase, version)
     }
 
-    suspend fun uploadQueuedSos(id: UUID, bytes: ByteArray): String = withContext(Dispatchers.IO) {
+    suspend fun uploadQueuedSos(id: UUID, bytes: ByteArray): String = withEnrollmentStorage {
         val decoded = MeshEnvelopeCodec.decode(bytes, Instant.now())
         if (decoded !is FrameDecodeResult.Decoded) throw UnavailableQueuedSos()
         val envelope = decoded.frame.envelope
@@ -151,6 +177,9 @@ internal class DeviceEnrollment(context: Context) {
         require(DETACHED_SIGNATURE.matches(receipt.getString("receiptJws")))
         receipt.toString()
     }
+
+    private suspend fun <T> withEnrollmentStorage(action: () -> T): T =
+        withContext(Dispatchers.IO) { storageLock.withLock { action() } }
 
     private fun deviceToken(base: String, registration: JSONObject): String {
         val deviceId = registration.getString("deviceId")

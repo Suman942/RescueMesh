@@ -59,7 +59,14 @@ The expected revision is `0006 (head)`. The invitation is printed once and expir
 
 ### One-tap staging enrollment
 
-Automatic enrollment is closed by default. To open a supervised demo window, set these environment variables in Render and redeploy.
+Automatic enrollment is closed by default. For open enrollment on staging, set these environment variables in Render and redeploy.
+
+- `RESCUEMESH_SELF_ENROLL_REALM_ID` is the shared exercise UUID. Reuse the Realm of any phones that should relay with newly enrolled phones.
+- `RESCUEMESH_SELF_ENROLL_ALWAYS_OPEN` must be `true`. In this mode the backend ignores the exercise cutoff and device cap. There is no total device limit. The server issues invitations for up to 30 distinct device IDs per UTC minute in that Realm. If the limit is reached, retry the following minute.
+
+Use a dedicated staging Realm. Anyone who can reach the endpoint can enroll in the configured Realm while this mode is enabled. To close automatic enrollment, remove both `RESCUEMESH_SELF_ENROLL_ALWAYS_OPEN` and any supervised window variables, then redeploy. Previously issued device certificates remain valid until expiry unless revoked.
+
+For supervised enrollment instead, leave `RESCUEMESH_SELF_ENROLL_ALWAYS_OPEN` unset and configure the following variables.
 
 - `RESCUEMESH_SELF_ENROLL_REALM_ID` is the shared exercise UUID. Reuse the existing exercise realm if you want a new phone to relay with a phone that is already enrolled.
 - `RESCUEMESH_SELF_ENROLL_UNTIL` is an ISO 8601 timestamp with a time zone. Choose a time within the next hour.
@@ -74,7 +81,7 @@ sequenceDiagram
     participant API as Staging API
     Owner->>App: Tap Enroll automatically
     App->>API: Request invitation for this phone
-    API->>API: Check exercise window and phone limit
+    API->>API: Check enrollment mode and issuance limit
     API-->>App: Return short-lived invitation
     App->>API: Request challenge with invitation and public key
     API-->>App: Return challenge
@@ -93,6 +100,14 @@ The public endpoint admits any client that claims an available slot during the w
 4. For hosted API sync, use signed and encrypted **synthetic** fixtures following [the API contract](api/openapi.yaml) and [the local integration suite](../backend/tests/test_device_auth.py). Get a device token, submit through `/v1/sos` or `/v1/sync`, and repeat the same signed envelope. Check that both accepted submissions identify the same incident and signed receipt and that an unauthorized request is rejected. Android forwarding and automatic gateway sync remain separate work.
 5. For operator verification, configure OIDC and provision the operator with `python -m rescuemesh.provision_operator <subject> <realm-uuid> operator`. Sign in at `/auth/login`, confirm the realm using `/v1/operators/me`, and use the incident version and CSRF token to acknowledge a synthetic incident. Confirm the origin status and check that a stale version or cross-realm request cannot update it. [Backend API usage](../backend/README.md)
 6. Leave the deployment idle long enough for Render and Neon to sleep. Open `/health/ready` again and allow up to about a minute for Render. Check the same incident and receipt after waking, or restart the service and repeat the persistence check.
+
+### Reset Android enrollment
+
+Debug builds expose **Mesh → Staging device enrollment → Reset Enrollment** when the phone has a local device identity. For a dedicated staging APK built from the release variant, enable it with `-PrescueMeshAllowEnrollmentReset=true`. Confirm the reset, verify the Mesh session stops, then check that **Not enrolled** appears and the staging URL is still present. Tap **Enroll automatically** while online and run **Prepare offline relay** again. Check that saved SOS entries and receipts are still present in **History**.
+
+The reset removes the local device UUID, certificate, saved relay trust and enrollment key. Previously signed SOS messages keep their original identity. A new identity cannot send the old identity’s queued SOS directly or look up its incident status as the origin.
+
+Server revocation is a separate action for an authorized staging administrator. Identify the old `devices` row by its device UUID and Realm and set `revoked_at` through the administrative process while retaining the row and its SOS records. Local reset never changes server records. The backend checks revocation when issuing device tokens and accepting SOS traffic. Offline peers validate the cached issuer, Realm, certificate and expiry, so a server-side revocation does not reach an offline peer immediately.
 
 ## Free-tier limits and troubleshooting
 

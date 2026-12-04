@@ -20,7 +20,7 @@ import org.rescuemesh.app.data.RoomSosRepository
 
 class RescueMeshApplication : Application() {
     private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val enrollment by lazy { DeviceEnrollment(this) }
+    internal val enrollment by lazy { DeviceEnrollment(this) }
 
     val sosLocationSource: SosLocationSource by lazy { GpsLocationSource(this) }
 

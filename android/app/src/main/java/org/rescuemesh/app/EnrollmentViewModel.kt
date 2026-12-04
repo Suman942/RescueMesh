@@ -18,14 +18,15 @@ internal sealed interface EnrollmentStatus {
 
 internal class EnrollmentViewModel(
     saved: EnrollmentStatus.Enrolled?,
-    val configuredServer: () -> String?,
+    private val configuredServer: () -> String?,
     val canReset: () -> Boolean,
-    private val enrollDevice: suspend (String, String?) -> EnrollmentStatus.Enrolled,
+    private val enrollDevice: suspend (String) -> EnrollmentStatus.Enrolled,
     private val resetDevice: suspend () -> Unit,
+    private val defaultServer: String,
 ) : ViewModel() {
-    constructor(enrollment: DeviceEnrollment) : this(
+    constructor(enrollment: DeviceEnrollment, defaultServer: String) : this(
         enrollment.saved(), enrollment::configuredServer, enrollment::canReset,
-        enrollment::enroll, enrollment::reset,
+        enrollment::enroll, enrollment::reset, defaultServer,
     )
 
     private val mutableStatus = MutableStateFlow<EnrollmentStatus>(saved ?: EnrollmentStatus.NotEnrolled)
@@ -53,15 +54,18 @@ internal class EnrollmentViewModel(
     private fun isBusy() =
         status.value == EnrollmentStatus.Working || status.value == EnrollmentStatus.Resetting
 
-    fun enrollAutomatically(baseUrl: String) = enroll(baseUrl, null)
-
-    fun enroll(baseUrl: String, invitation: String?) {
+    fun enrollAutomatically() {
         if (isBusy() || status.value is EnrollmentStatus.Enrolled ||
             status.value == EnrollmentStatus.Failed(R.string.enrollment_reset_failed)) return
+        val baseUrl = (configuredServer() ?: defaultServer).trim()
+        if (baseUrl.isEmpty()) {
+            mutableStatus.value = EnrollmentStatus.Failed(R.string.enrollment_server_missing)
+            return
+        }
         mutableStatus.value = EnrollmentStatus.Working
         viewModelScope.launch {
             mutableStatus.value = try {
-                enrollDevice(baseUrl.trim(), invitation?.trim())
+                enrollDevice(baseUrl)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -69,9 +73,9 @@ internal class EnrollmentViewModel(
                     is URISyntaxException, is IllegalArgumentException -> R.string.enrollment_invalid
                     is EnrollmentServerMismatch -> R.string.enrollment_server_mismatch
                     is EnrollmentHttpException -> when (error.status) {
-                        403, 404 -> if (invitation == null) R.string.enrollment_auto_closed else R.string.enrollment_invite_failed
+                        403, 404 -> R.string.enrollment_auto_closed
                         409 -> R.string.enrollment_conflict
-                        429 -> if (invitation == null) R.string.enrollment_auto_full else R.string.enrollment_failed
+                        429 -> R.string.enrollment_auto_full
                         else -> R.string.enrollment_failed
                     }
                     else -> R.string.enrollment_failed

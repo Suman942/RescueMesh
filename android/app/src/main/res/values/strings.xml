@@ -70,12 +70,9 @@
     <string name="mesh_demo_server_unavailable">Server acceptance is unavailable for this drill.</string>
     <string name="mesh_demo_save_failed">Could not save the nearby drill fixture.</string>
     <string name="enrollment_title">Staging device enrollment</string>
-    <string name="enrollment_url">Trusted staging HTTPS URL</string>
-    <string name="enrollment_invite">One-time invitation</string>
-    <string name="enrollment_submit">Enroll this phone</string>
     <string name="enrollment_auto_submit">Enroll automatically</string>
-    <string name="enrollment_auto_closed">Automatic enrollment is closed. Use a one-time invitation or try during the exercise window.</string>
-    <string name="enrollment_auto_full">Automatic enrollment has reached its current limit. Try again later or use a one-time invitation.</string>
+    <string name="enrollment_auto_closed">Automatic enrollment is unavailable. Ask the staging operator to check the server settings.</string>
+    <string name="enrollment_auto_full">Automatic enrollment has reached its current limit. Try again later.</string>
     <string name="enrollment_working">Enrolling…</string>
     <string name="enrollment_not_enrolled">Not enrolled</string>
     <string name="enrollment_reset_title">Reset Enrollment</string>
@@ -83,8 +80,8 @@
     <string name="enrollment_reset_working">Resetting enrollment…</string>
     <string name="enrollment_reset_failed">Could not reset enrollment. Try Reset Enrollment again.</string>
     <string name="enrollment_registered">Enrolled at %1$s. Certificate expires %2$s.</string>
-    <string name="enrollment_invalid">Check the staging HTTPS origin and invitation, then try again.</string>
-    <string name="enrollment_invite_failed">This invitation is unavailable. Ask the staging operator for a valid invitation.</string>
+    <string name="enrollment_server_missing">This build has no staging server configured.</string>
+    <string name="enrollment_invalid">The staging server settings or enrollment response are invalid.</string>
     <string name="enrollment_conflict">Enrollment already used this invitation or device identity. Contact the staging operator.</string>
     <string name="enrollment_failed">Enrollment could not be completed. Check the staging server and internet connection.</string>
     <string name="enrollment_server_mismatch">This phone already attempted registration with a different staging server. Use the original server.</string>

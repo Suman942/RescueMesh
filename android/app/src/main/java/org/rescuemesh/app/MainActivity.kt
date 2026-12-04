@@ -116,8 +116,7 @@ class MainActivity : ComponentActivity() {
                             enrollmentContent = {
                                 val status by enrollment.status.collectAsStateWithLifecycle()
                                 EnrollmentPanel(
-                                    status, enrollment::enroll, enrollment::enrollAutomatically,
-                                    configuredServer = enrollment.configuredServer(),
+                                    status, enrollment::enrollAutomatically,
                                     canReset = resources.getBoolean(R.bool.allow_enrollment_reset) && enrollment.canReset(),
                                     onReset = {
                                         enrollment.reset(
@@ -184,7 +183,7 @@ private val RescueViewModelFactory = viewModelFactory {
 private val EnrollmentViewModelFactory = viewModelFactory {
     initializer {
         val app = checkNotNull(this[APPLICATION_KEY]) as RescueMeshApplication
-        EnrollmentViewModel(app.enrollment)
+        EnrollmentViewModel(app.enrollment, app.getString(R.string.default_staging_url))
     }
 }
 

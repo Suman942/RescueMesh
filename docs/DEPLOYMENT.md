@@ -72,7 +72,7 @@ For supervised enrollment instead, leave `RESCUEMESH_SELF_ENROLL_ALWAYS_OPEN` un
 - `RESCUEMESH_SELF_ENROLL_UNTIL` is an ISO 8601 timestamp with a time zone. Choose a time within the next hour.
 - `RESCUEMESH_SELF_ENROLL_LIMIT` is the number of distinct phones that may request a code in that window. Use `2` for two new phones, or `1` if one is already enrolled.
 
-On each new phone, stay online and open **Mesh → Staging device enrollment → Enroll automatically**. The app uses the displayed HTTPS URL, requests a two-minute device-bound invitation, and submits it through the existing enrollment challenge. It shows **Enrolled at** on success. Codes are issued directly to the app and stored as hashes on the backend. A repeat request by the same phone replaces its unused code without claiming a second slot. The manual invitation field stays available.
+On each new phone, stay online and open **Mesh → Staging device enrollment → Enroll automatically**. The app uses the saved or build-configured HTTPS origin, requests a two-minute device-bound invitation, and submits it through the existing enrollment challenge. It shows **Enrolled at** on success. The app handles the invitation in the background, and the backend stores it as a hash. Within the same issuance window, a repeat request by the same phone replaces its unused code without claiming a second slot.
 
 ```mermaid
 sequenceDiagram
@@ -94,8 +94,8 @@ The public endpoint admits any client that claims an available slot during the w
 
 ## Android staging and hosted smoke checks
 
-1. From `android/`, run `./gradlew.bat :app:assembleDebug` in PowerShell. Debug builds prefill the RescueMesh Render HTTPS origin. Use `"-PrescueMeshStagingUrl=$stagingUrl"` to override it with another verified HTTPS origin, or `-PrescueMeshStagingUrl=` for an empty field. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. The URL field stays editable.
-2. Open `/health/ready` on the phone before enrolling. Open **Mesh → Staging device enrollment**, check the HTTPS URL, paste the invitation, and verify that the panel says **Enrolled at**. If a submission times out after the server might have accepted it, check enrollment with the operator before requesting another invitation.
+1. From `android/`, run `./gradlew.bat :app:assembleDebug` in PowerShell. Debug builds default to the RescueMesh Render HTTPS origin. Set `"-PrescueMeshStagingUrl=$stagingUrl"` when packaging a staging release or selecting a different verified HTTPS origin. The debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`.
+2. Open `/health/ready` on the phone before enrolling. In **Mesh → Staging device enrollment**, tap **Enroll automatically** and verify that the panel says **Enrolled at**. If a submission times out after the server might have accepted it, check enrollment with the operator before trying again.
 3. Disable internet, save an **Evacuation** test SOS, and check **Queued locally for mesh delivery** in History. Restart the app and confirm the same entry remains. Repeat the independent two-phone drill offline.
 4. For hosted API sync, use signed and encrypted **synthetic** fixtures following [the API contract](api/openapi.yaml) and [the local integration suite](../backend/tests/test_device_auth.py). Get a device token, submit through `/v1/sos` or `/v1/sync`, and repeat the same signed envelope. Check that both accepted submissions identify the same incident and signed receipt and that an unauthorized request is rejected. Android forwarding and automatic gateway sync remain separate work.
 5. For operator verification, configure OIDC and provision the operator with `python -m rescuemesh.provision_operator <subject> <realm-uuid> operator`. Sign in at `/auth/login`, confirm the realm using `/v1/operators/me`, and use the incident version and CSRF token to acknowledge a synthetic incident. Confirm the origin status and check that a stale version or cross-realm request cannot update it. [Backend API usage](../backend/README.md)
@@ -103,7 +103,7 @@ The public endpoint admits any client that claims an available slot during the w
 
 ### Reset Android enrollment
 
-Debug builds expose **Mesh → Staging device enrollment → Reset Enrollment** when the phone has a local device identity. For a dedicated staging APK built from the release variant, enable it with `-PrescueMeshAllowEnrollmentReset=true`. Confirm the reset, verify the Mesh session stops, then check that **Not enrolled** appears and the staging URL is still present. Tap **Enroll automatically** while online and run **Prepare offline relay** again. Check that saved SOS entries and receipts are still present in **History**.
+Debug builds expose **Mesh → Staging device enrollment → Reset Enrollment** when the phone has a local device identity. For a dedicated staging APK built from the release variant, enable it with `-PrescueMeshAllowEnrollmentReset=true`. Confirm the reset, verify the Mesh session stops, then check that **Not enrolled** appears. Tap **Enroll automatically** while online and confirm it enrolls against the same staging server. Run **Prepare offline relay** again and check that saved SOS entries and receipts are still present in **History**.
 
 The reset removes the local device UUID, certificate, saved relay trust and enrollment key. Previously signed SOS messages keep their original identity. A new identity cannot send the old identity’s queued SOS directly or look up its incident status as the origin.
 
@@ -121,7 +121,7 @@ Server revocation is a separate action for an authorized staging administrator. 
 ## Competition checklist
 
 - Confirm both dashboards still show Free and the backend is at migration `0006`.
-- Open readiness and Swagger on the demo network. Pre-enroll phones while online and keep one unused invitation available.
+- Open readiness and Swagger on the demo network. Confirm automatic enrollment is open and pre-enroll phones while online.
 - Use synthetic SOS details. Verify offline queueing after restart and demonstrate the independent two-phone drill.
 - Verify duplicate API submissions, operator acknowledgement, and origin status when those live integrations have been exercised.
 - Record the exact build, verified HTTPS origin, and which parts of the flow were exercised live.

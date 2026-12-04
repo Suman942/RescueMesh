@@ -93,18 +93,17 @@ internal class DeviceEnrollment(context: Context) {
         SosEnvelopeSealer.seal(sos, registration, key)
     }
 
-    suspend fun enroll(baseUrl: String, invitation: String? = null): EnrollmentStatus.Enrolled = withContext(Dispatchers.IO) {
-        storageLock.withLock { enrollBlocking(baseUrl, invitation) }
+    suspend fun enroll(baseUrl: String): EnrollmentStatus.Enrolled = withContext(Dispatchers.IO) {
+        storageLock.withLock { enrollBlocking(baseUrl) }
     }
 
-    private fun enrollBlocking(baseUrl: String, invitation: String?): EnrollmentStatus.Enrolled {
+    private fun enrollBlocking(baseUrl: String): EnrollmentStatus.Enrolled {
         val base = validatedBase(baseUrl)
-        require(invitation == null || invitation.length in 1..128)
         val fixedBase = preferences.getString(BASE_URL, null)
         if (fixedBase != null && fixedBase != base) throw EnrollmentServerMismatch()
         val deviceId = preferences.getString(DEVICE_ID, null) ?: UUID.randomUUID().toString()
         check(preferences.edit().putString(DEVICE_ID, deviceId).commit())
-        val code = invitation ?: request(
+        val code = request(
             base, "/v1/device-auth/enrollment-invite", 201, JSONObject().put("deviceId", deviceId),
         ).getString("invitation").also { require(ISSUED_INVITATION.matches(it)) }
 

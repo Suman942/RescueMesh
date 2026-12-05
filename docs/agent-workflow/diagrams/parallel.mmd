@@ -1,0 +1,11 @@
+flowchart TD
+  A[Agree API, database and file ownership] --> Q{Disjoint tasks?}
+  Q -->|Yes| W1[Android owned files]
+  Q -->|Yes| W2[Backend owned files]
+  Q -->|Yes| W3[Dashboard owned files]
+  Q -->|No| S[Single writer or ordered changes]
+  W1 --> J[Join required handovers]
+  W2 --> J
+  W3 --> J
+  S --> J
+  J --> I[Integrate under one owner]

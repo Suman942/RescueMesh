@@ -1,0 +1,294 @@
+[
+  {
+    "task_id": "RM-SMOKE-001",
+    "agent_name": "rescuemesh-planner",
+    "runtime_binding": "planner",
+    "runtime_id": "01a245b8-bac0-71f3-ac3f-f3c3484428b3",
+    "task_description": "Propose wording and acceptance criteria for a README-only clarification of SOS delivery states.",
+    "original_prompt": "Read-only RescueMesh orchestration smoke RM-SMOKE-001. Do not modify files. Read .cursor/agents/rescuemesh-planner.md and follow that role. For the documentation-only request 'Clarify the difference between peer receipt, staging acceptance, and operator acknowledgement', report a short proposed README wording and acceptance criteria grounded in PROJECT_CONTEXT.md. Return compact JSON handover: task_id, agent_name (label this fallback binding), responsibility, input_requirements, implementation_summary, files_changed, technical_decisions, dependencies, test_results, known_issues, completion_status, recommended_next_agent, evidence_refs, model, reasoning_effort (null unless runtime verifies).",
+    "started_at_utc": "2026-12-05T10:21:04.439Z",
+    "completed_at_utc": "2026-12-05T10:21:33.709Z",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "metadata_source": "Parent rollout SubAgentActivity started line 443, final answer received line 466. Timestamps reflect parent observations.",
+    "files_modified": [],
+    "baseline_sha": "807fcb5339a0ed062e97d88613186ee970aa745f",
+    "diff_refs": [],
+    "commit_refs": [],
+    "test_results": [
+      "Read-only source check passed for all three status meanings.",
+      "No application tests were run for this documentation-only task."
+    ],
+    "execution_status": "COMPLETED",
+    "handover": {
+      "task_id": "RM-SMOKE-001",
+      "agent_name": "planner (fallback binding to rescuemesh-planner)",
+      "responsibility": "Propose wording and acceptance criteria for a README-only clarification of SOS delivery states.",
+      "input_requirements": [
+        "Read the RescueMesh planner definition, PROJECT_CONTEXT.md and the current README."
+      ],
+      "implementation_summary": "Proposed README wording: **Received by a peer** means another enrolled phone saved the encrypted SOS for later relay. **Accepted by staging** means the staging backend accepted the SOS and issued a server receipt. **Acknowledged by operator** means an authorized operator acknowledged the incident and the originating phone retrieved the updated status.",
+      "files_changed": [],
+      "technical_decisions": [
+        "Place the clarification after the synthetic-incident overview in README.md.",
+        "Keep local queue persistence separate from the three delivery states.",
+        "Treat the states as independent signals. Direct upload can reach staging without a peer relay."
+      ],
+      "dependencies": [
+        "The documentation integrator needs the proposed wording before drafting.",
+        "The validator needs the draft and its source references."
+      ],
+      "test_results": [
+        "Read-only source check passed for all three status meanings.",
+        "No application tests were run for this documentation-only task."
+      ],
+      "known_issues": [
+        "PROJECT_CONTEXT.md records live operator acknowledgement verification as pending. The wording describes the meaning of the status and makes no live verification claim."
+      ],
+      "completion_status": "COMPLETED",
+      "recommended_next_agent": "rescuemesh-validator",
+      "evidence_refs": [
+        "README.md:19",
+        "PROJECT_CONTEXT.md:12",
+        "PROJECT_CONTEXT.md:35",
+        "PROJECT_CONTEXT.md:51",
+        "PROJECT_CONTEXT.md:57",
+        "PROJECT_CONTEXT.md:61"
+      ],
+      "model": null,
+      "reasoning_effort": null
+    }
+  },
+  {
+    "task_id": "RM-SMOKE-002",
+    "agent_name": "rescuemesh-architect",
+    "runtime_binding": "explorer",
+    "runtime_id": "01a245b8-d179-7583-81f8-52fc1d8d4a9b",
+    "task_description": "Trace and document the peer receipt, staging acceptance, and operator acknowledgement boundaries.",
+    "original_prompt": "Read-only RescueMesh orchestration smoke RM-SMOKE-002, independent of the planner. Do not modify files. Read .cursor/agents/rescuemesh-architect.md and inspect PROJECT_CONTEXT.md and docs/19-queued-sos-relay.md for boundaries between peer receipt, staging acceptance and operator acknowledgement. Report source references in compact JSON handover: task_id, agent_name (label this fallback binding), responsibility, input_requirements, implementation_summary, files_changed, technical_decisions, dependencies, test_results, known_issues, completion_status, recommended_next_agent, evidence_refs, model, reasoning_effort (null unless runtime verifies).",
+    "started_at_utc": "2026-12-05T10:21:10.225Z",
+    "completed_at_utc": "2026-12-05T10:21:43.432Z",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "metadata_source": "Parent rollout SubAgentActivity started line 449, final answer received line 475. Timestamps reflect parent observations.",
+    "files_modified": [],
+    "baseline_sha": "807fcb5339a0ed062e97d88613186ee970aa745f",
+    "diff_refs": [],
+    "commit_refs": [],
+    "test_results": [
+      {
+        "check": "Read-only source cross-check across the three assigned documents",
+        "status": "passed"
+      },
+      {
+        "check": "Application runtime and device verification",
+        "status": "not_run"
+      }
+    ],
+    "execution_status": "COMPLETED",
+    "handover": {
+      "task_id": "RM-SMOKE-002",
+      "agent_name": "rescuemesh-architect (fallback binding via built-in explorer)",
+      "responsibility": "Trace and document the peer receipt, staging acceptance, and operator acknowledgement boundaries.",
+      "input_requirements": [
+        ".cursor/agents/rescuemesh-architect.md",
+        "PROJECT_CONTEXT.md",
+        "docs/19-queued-sos-relay.md"
+      ],
+      "implementation_summary": "Peer receipt confirms that the authenticated receiving phone durably stored the encrypted SOS envelope, then sent a matching acknowledgement. Staging acceptance confirms that the backend accepted the envelope and the uploading phone stored the corresponding HTTPS receipt. Operator acknowledgement is a separate authorized status change that the origin can retrieve online by message ID.",
+      "files_changed": [],
+      "technical_decisions": [
+        "Use the three milestones as separate claims.",
+        "Describe direct upload and reconnect upload as documented passes. Describe first-hop transfer as a pass reported in the relay checkpoint. Keep relayed upload and live operator acknowledgement pending."
+      ],
+      "dependencies": [],
+      "test_results": [
+        {
+          "check": "Read-only source cross-check across the three assigned documents",
+          "status": "passed"
+        },
+        {
+          "check": "Application runtime and device verification",
+          "status": "not_run"
+        }
+      ],
+      "known_issues": [
+        "PROJECT_CONTEXT.md:59 still prescribes the physical first-hop test. The relay checkpoint at docs/19-queued-sos-relay.md:89 reports that test passed.",
+        "Live upload from the relay phone and live operator acknowledgement remain pending in the cited records."
+      ],
+      "completion_status": "COMPLETED",
+      "recommended_next_agent": "rescuemesh-validator",
+      "evidence_refs": [
+        "D:/RescueMesh/.cursor/agents/rescuemesh-architect.md:6",
+        "D:/RescueMesh/PROJECT_CONTEXT.md:12",
+        "D:/RescueMesh/PROJECT_CONTEXT.md:35",
+        "D:/RescueMesh/PROJECT_CONTEXT.md:57",
+        "D:/RescueMesh/PROJECT_CONTEXT.md:59",
+        "D:/RescueMesh/PROJECT_CONTEXT.md:61",
+        "D:/RescueMesh/docs/19-queued-sos-relay.md:42",
+        "D:/RescueMesh/docs/19-queued-sos-relay.md:67",
+        "D:/RescueMesh/docs/19-queued-sos-relay.md:69",
+        "D:/RescueMesh/docs/19-queued-sos-relay.md:89"
+      ],
+      "model": null,
+      "reasoning_effort": null
+    }
+  },
+  {
+    "task_id": "RM-SMOKE-003",
+    "agent_name": "rescuemesh-validator",
+    "runtime_binding": "worker",
+    "runtime_id": "01a245b9-7447-71d3-9c91-5b0bd5974605",
+    "task_description": "Validate the integrated SOS delivery-status wording against project documentation.",
+    "original_prompt": "Dependent read-only validation RM-SMOKE-003 after planner and architect completed. Ownership: validation handover in your response only, zero edits. You are not alone in the workspace; preserve others' changes. Use .cursor/agents/rescuemesh-validator.md. Validate this integrated text against PROJECT_CONTEXT.md and docs/19-queued-sos-relay.md: 'Received by a peer means an authenticated receiving phone saved the encrypted SOS and sent a peer receipt. Accepted by staging means the staging backend accepted the SOS and returned a server receipt. Acknowledged by operator means an authorized operator marked the incident as acknowledged, a separate status the originating phone can retrieve. Direct upload can reach staging without a peer relay.' Check it makes no claim that live relay-to-staging or operator acknowledgement was tested. Return JSON keys task_id, agent_name (describe actual fallback binding), responsibility, input_requirements, implementation_summary, files_changed, technical_decisions, dependencies [RM-SMOKE-001, RM-SMOKE-002], test_results, known_issues, completion_status, recommended_next_agent, evidence_refs, model and reasoning_effort as null unless independently verified. No build, deployment, or Git changes.",
+    "started_at_utc": "2026-12-05T10:21:51.908Z",
+    "completed_at_utc": "2026-12-05T10:23:07.759Z",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "metadata_source": "Parent rollout SubAgentActivity started line 479, final answer received line 494. Timestamps reflect parent observations.",
+    "files_modified": [],
+    "baseline_sha": "807fcb5339a0ed062e97d88613186ee970aa745f",
+    "diff_refs": [],
+    "commit_refs": [],
+    "test_results": [
+      "PASS: All four statements are supported by the cited project documentation.",
+      "PASS: The draft makes no claim of a completed live relay upload or operator acknowledgement test.",
+      "NOT RUN: Application or device testing."
+    ],
+    "execution_status": "COMPLETED",
+    "handover": {
+      "task_id": "RM-SMOKE-003",
+      "agent_name": "built-in worker (fallback binding to rescuemesh-validator via .cursor/agents/rescuemesh-validator.md)",
+      "responsibility": "Validate the integrated SOS delivery-status wording against project documentation.",
+      "input_requirements": [
+        "Integrated draft",
+        ".cursor/agents/rescuemesh-validator.md",
+        "PROJECT_CONTEXT.md",
+        "docs/19-queued-sos-relay.md"
+      ],
+      "implementation_summary": "Verified durable peer receipt, staging acceptance, separate operator acknowledgement retrievable by the origin, and the direct upload path.",
+      "files_changed": [],
+      "technical_decisions": [
+        "The wording describes status semantics. Live test claims require separate evidence."
+      ],
+      "dependencies": [
+        "RM-SMOKE-001",
+        "RM-SMOKE-002"
+      ],
+      "test_results": [
+        "PASS: All four statements are supported by the cited project documentation.",
+        "PASS: The draft makes no claim of a completed live relay upload or operator acknowledgement test.",
+        "NOT RUN: Application or device testing."
+      ],
+      "known_issues": [
+        "Live relay-to-staging upload and live operator acknowledgement remain pending. Optional precision: the Android History label appears after the uploading device verifies and stores the HTTPS receipt."
+      ],
+      "completion_status": "COMPLETED",
+      "recommended_next_agent": "rescuemesh-evidence-auditor",
+      "evidence_refs": [
+        "PROJECT_CONTEXT.md:12",
+        "PROJECT_CONTEXT.md:35",
+        "PROJECT_CONTEXT.md:51",
+        "PROJECT_CONTEXT.md:52",
+        "PROJECT_CONTEXT.md:57",
+        "PROJECT_CONTEXT.md:61",
+        "docs/19-queued-sos-relay.md:42",
+        "docs/19-queued-sos-relay.md:55",
+        "docs/19-queued-sos-relay.md:61",
+        "docs/19-queued-sos-relay.md:62",
+        "docs/19-queued-sos-relay.md:69",
+        "docs/19-queued-sos-relay.md:87",
+        "docs/19-queued-sos-relay.md:89"
+      ],
+      "model": null,
+      "reasoning_effort": null
+    }
+  },
+  {
+    "task_id": "RM-SMOKE-004",
+    "agent_name": "rescuemesh-evidence-auditor",
+    "runtime_binding": "worker",
+    "runtime_id": "01a245ba-c309-7451-90dc-2fea0bbd46d0",
+    "task_description": "Audit the documentation-only smoke report for accurate runtime attribution and evidence boundaries.",
+    "original_prompt": "Read-only smoke evidence audit RM-SMOKE-004. Ownership: response only, zero edits; preserve others' workspace changes. Follow .cursor/agents/rescuemesh-evidence-auditor.md. Given desktop collaboration dispatched built-in planner and explorer independently, then worker validator after both results, audit how to report this without claiming native TOML discovery or model/effort. The validator passed the documentation check, no application tests or live deployment. Git/application files were not touched by child agents. The separate CLI native attempt failed to initialize state DB and in-process client due to sandbox permissions; label only observed outcomes. Return JSON handover matching docs/agent-workflow/templates/handover.json; model and effort null if unavailable. No edits.",
+    "started_at_utc": "2026-12-05T10:23:17.596Z",
+    "completed_at_utc": "2026-12-05T10:24:01.864Z",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "metadata_source": "Parent rollout SubAgentActivity started line 503, final answer received line 523. Timestamps reflect parent observations.",
+    "files_modified": [],
+    "baseline_sha": "807fcb5339a0ed062e97d88613186ee970aa745f",
+    "diff_refs": [],
+    "commit_refs": [],
+    "test_results": [
+      {
+        "check": "Desktop delegation, dependency gating and handover evidence",
+        "status": "passed",
+        "observed_result": "Planner and architecture handovers were received before the dependent validator was dispatched. The validator returned a completed documentation handover."
+      },
+      {
+        "check": "Native named-agent discovery and execution",
+        "status": "blocked",
+        "observed_result": "The CLI exited with code 1 after reporting state database and in-process client initialization failures."
+      },
+      {
+        "check": "Application, device and deployment validation",
+        "status": "not_run",
+        "observed_result": "This smoke test was scoped to documentation."
+      }
+    ],
+    "execution_status": "COMPLETED",
+    "handover": {
+      "task_id": "RM-SMOKE-004",
+      "agent_name": "built-in worker following rescuemesh-evidence-auditor",
+      "responsibility": "Audit the documentation-only smoke report for accurate runtime attribution and evidence boundaries.",
+      "input_requirements": [
+        "Desktop dispatch and handover records for RM-SMOKE-001 through RM-SMOKE-003",
+        "Native CLI startup transcript",
+        ".cursor/agents/rescuemesh-evidence-auditor.md"
+      ],
+      "implementation_summary": "Confirmed that two independent built-in agents were dispatched before collecting either handover, both completed, and the validator was dispatched after both handovers. The validator passed the documentation check. The independent dispatches do not establish measured execution overlap. The separate native CLI attempt exited during initialization before a named agent could launch.",
+      "files_changed": [],
+      "technical_decisions": [
+        "Report actual built-in bindings and handovers.",
+        "Record model, reasoning effort and exact timestamps as null where runtime evidence is unavailable.",
+        "Keep native TOML discovery unverified and distinguish the environment startup failure from an unsupported agent configuration."
+      ],
+      "dependencies": [
+        "RM-SMOKE-001",
+        "RM-SMOKE-002",
+        "RM-SMOKE-003"
+      ],
+      "test_results": [
+        {
+          "check": "Desktop delegation, dependency gating and handover evidence",
+          "status": "passed",
+          "observed_result": "Planner and architecture handovers were received before the dependent validator was dispatched. The validator returned a completed documentation handover."
+        },
+        {
+          "check": "Native named-agent discovery and execution",
+          "status": "blocked",
+          "observed_result": "The CLI exited with code 1 after reporting state database and in-process client initialization failures."
+        },
+        {
+          "check": "Application, device and deployment validation",
+          "status": "not_run",
+          "observed_result": "This smoke test was scoped to documentation."
+        }
+      ],
+      "known_issues": [
+        "Native named-agent discovery and execution were not observed in the recorded CLI attempt.",
+        "Per-child model attribution, reasoning effort and exact dispatch and completion timestamps were not verified."
+      ],
+      "completion_status": "COMPLETED",
+      "recommended_next_agent": null,
+      "evidence_refs": [
+        "Desktop collaboration dispatch and completion events for smoke_planner, smoke_architect, smoke_validator and smoke_evidence",
+        "docs/agent-workflow/execution-logs/native-cli-smoke.txt",
+        "docs/agent-workflow/templates/handover.json"
+      ],
+      "model": null,
+      "reasoning_effort": null
+    }
+  }
+]

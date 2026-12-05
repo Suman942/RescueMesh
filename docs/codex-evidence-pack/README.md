@@ -16,3 +16,5 @@
 - [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md)
 - [architecture/README.md](architecture/README.md)
 - [screenshots/README.md](screenshots/README.md)
+
+- [Multi-agent workflow addendum](AGENT_WORKFLOW_ADDENDUM.md)

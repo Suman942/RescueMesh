@@ -1,0 +1,60 @@
+{
+  "cli_version": "0.172.0",
+  "parent_thread_id": "01a245bb-e7b9-78a2-8287-59f580c533d6",
+  "parent_prompt": "Documentation-only smoke test. Spawn rescuemesh-orchestrator by name immediately and ask it to return one short routing plan for a hypothetical documentation clarification, with no tool calls or edits. If it completes, spawn rescuemesh-planner by name for one read-only wording suggestion based on supplied definitions: peer receipt means durable receipt at a peer, staging acceptance means server acceptance. No files, trust, Git or deployment changes. Return each actual spawn outcome.",
+  "session_mode": "persistent, read-only",
+  "child_prompt_provenance": "Exact child tool prompts were encrypted. Parent prompt retained.",
+  "child_output_provenance": "Summaries from the parent final report. No structured child handover was requested in this CLI discovery probe.",
+  "executions": [
+    {
+      "task_id": "RM-NATIVE-001",
+      "agent_name": "rescuemesh-orchestrator",
+      "runtime_binding": "CLI native custom agent",
+      "runtime_id": "01a245bc-07f8-7d32-8cfd-71e2576d2426",
+      "task_description": "Returned a routing plan for the planner and coordinator.",
+      "original_prompt": null,
+      "started_at_utc": "2026-12-05T10:24:40.826Z",
+      "completed_at_utc": "2026-12-05T10:24:44.832Z",
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "low",
+      "metadata_source": "Parent rollout native spawn call line 16, activity lines 18 and 24.",
+      "files_modified": [],
+      "baseline_sha": "807fcb5339a0ed062e97d88613186ee970aa745f",
+      "diff_refs": [],
+      "commit_refs": [],
+      "test_results": [
+        {
+          "check": "Named start and completion",
+          "status": "passed"
+        }
+      ],
+      "execution_status": "COMPLETED",
+      "handover": null
+    },
+    {
+      "task_id": "RM-NATIVE-002",
+      "agent_name": "rescuemesh-planner",
+      "runtime_binding": "CLI native custom agent",
+      "runtime_id": "01a245bc-25ce-7032-9aaf-aace4c917ad9",
+      "task_description": "Returned a wording suggestion for peer receipt and staging acceptance.",
+      "original_prompt": null,
+      "started_at_utc": "2026-12-05T10:24:48.361Z",
+      "completed_at_utc": "2026-12-05T10:24:52.288Z",
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "low",
+      "metadata_source": "Parent rollout native spawn call line 30, activity lines 32 and 38.",
+      "files_modified": [],
+      "baseline_sha": "807fcb5339a0ed062e97d88613186ee970aa745f",
+      "diff_refs": [],
+      "commit_refs": [],
+      "test_results": [
+        {
+          "check": "Named start and completion",
+          "status": "passed"
+        }
+      ],
+      "execution_status": "COMPLETED",
+      "handover": null
+    }
+  ]
+}

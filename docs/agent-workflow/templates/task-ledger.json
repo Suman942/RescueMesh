@@ -1,0 +1,14 @@
+{
+  "task_id": "",
+  "request": "",
+  "baseline_sha": null,
+  "state": "PENDING",
+  "resume_phase": null,
+  "retry_limit": 2,
+  "attempts": 0,
+  "required_checks": [],
+  "approval": null,
+  "tasks": [],
+  "transitions": [],
+  "evidence_refs": []
+}

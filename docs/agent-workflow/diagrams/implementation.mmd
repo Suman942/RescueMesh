@@ -1,0 +1,13 @@
+flowchart TD
+  R[Request] --> P[Plan scope and acceptance]
+  P --> A[Agree architecture as needed]
+  A --> I[Implement with selected owners]
+  I --> X[Integrate]
+  X --> V[Validate]
+  V -->|Fail| B[Debug and fix within limit]
+  B --> X
+  V -->|Pass| Q{Release requested?}
+  Q -->|Yes| G[Check deployment approval]
+  G --> D[Deploy and verify]
+  Q -->|No| E[Final evidence report]
+  D --> E

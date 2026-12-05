@@ -1,0 +1,10 @@
+flowchart TD
+  V[Validate integrated change] --> S{Required checks pass?}
+  S -->|Yes| R[Record evidence and continue]
+  S -->|No| L{Retry budget available?}
+  L -->|No| F[Report failure and recovery options]
+  L -->|Yes| D[Debugger isolates cause]
+  D -->|External dependency| B[Record blocker]
+  D -->|Fix identified| I[Owner fixes and increments attempt]
+  I --> G[Integrate patch]
+  G --> V

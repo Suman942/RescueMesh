@@ -1,0 +1,13 @@
+flowchart LR
+  U[User request] --> O[Primary coordinator or named orchestrator]
+  O --> P[Planner and architect]
+  O --> I[Android, backend, dashboard owners]
+  O --> V[Validator and debugger]
+  O --> D[Deployment agent]
+  O --> E[Evidence auditor]
+  P --> C[Agreed contracts]
+  C --> I
+  I --> L[Task ledger and handovers]
+  V --> L
+  D --> L
+  L --> E

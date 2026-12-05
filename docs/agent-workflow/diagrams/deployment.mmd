@@ -1,0 +1,8 @@
+flowchart TD
+  V[Validation passes] --> A[Await target and revision approval]
+  A -->|Denied or missing| H[Hold release]
+  A -->|Revision or target changes| V
+  A -->|Explicit matching approval| D[Deploy authorized revision]
+  D --> C[Check deployed revision and health]
+  C -->|Healthy| R[Record completed release]
+  C -->|Failed or unclear| B[Record actual remote state and escalate]

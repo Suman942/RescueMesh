@@ -1,0 +1,20 @@
+{
+  "task_id": "",
+  "agent_name": "",
+  "runtime_binding": "",
+  "runtime_id": null,
+  "task_description": "",
+  "original_prompt": "",
+  "started_at_utc": null,
+  "completed_at_utc": null,
+  "model": null,
+  "reasoning_effort": null,
+  "metadata_source": null,
+  "files_modified": [],
+  "baseline_sha": null,
+  "diff_refs": [],
+  "commit_refs": [],
+  "test_results": [],
+  "execution_status": "",
+  "handover": null
+}

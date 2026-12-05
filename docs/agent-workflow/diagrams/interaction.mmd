@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor User
+  participant C as Coordinator
+  participant P as Planner or architect
+  participant W as Selected owners
+  participant V as Validator
+  participant A as Evidence auditor
+  User->>C: Request and constraints
+  C->>P: Scope and contract task
+  P-->>C: Prerequisite handover
+  C->>W: Assign ownership and checks
+  W-->>C: Implementation handovers
+  C->>C: Integrate shared changes
+  C->>V: Validate integrated output
+  V-->>C: Check results
+  C->>A: Review provenance when required
+  A-->>C: Evidence references and gaps
+  C-->>User: Final report

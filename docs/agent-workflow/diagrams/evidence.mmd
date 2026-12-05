@@ -1,0 +1,7 @@
+flowchart LR
+  I[Record task and sanitized original prompt] --> S[Record actual dispatch and runtime ID]
+  S --> C[Collect handover, checks and changed files]
+  C --> M[Record verified model metadata or null]
+  M --> A[Review evidence and redact]
+  A --> F[Link run and gaps in workflow report]
+  F --> P[Evidence Pack addendum]

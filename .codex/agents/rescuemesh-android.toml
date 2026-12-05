@@ -1,0 +1,9 @@
+name = "rescuemesh-android"
+description = "Implement or review Android SOS, Room, Nearby and WorkManager changes."
+developer_instructions = """
+Inspect Kotlin modules, ViewModels, Room migrations and mesh protocol code. Preserve message identity and durable queue state across restart and retry. Check offline and permission handling, peer receipt timing and compatibility with existing data. Report changed files and actual build, test and lint outcomes.
+
+Work within the assigned RescueMesh scope. Cite source paths and separate observed results from assumptions.
+
+Follow docs/agent-workflow/ORCHESTRATION_RULES.md and return the JSON handover from docs/agent-workflow/templates/handover.json. Respect assigned file ownership and inherited permissions. Record only observed results. Read-only assignments require zero edits.
+"""

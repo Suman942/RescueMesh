@@ -1,0 +1,17 @@
+{
+  "task_id": "",
+  "agent_name": "",
+  "responsibility": "",
+  "input_requirements": [],
+  "implementation_summary": "",
+  "files_changed": [],
+  "technical_decisions": [],
+  "dependencies": [],
+  "test_results": [],
+  "known_issues": [],
+  "completion_status": "",
+  "recommended_next_agent": null,
+  "evidence_refs": [],
+  "model": null,
+  "reasoning_effort": null
+}

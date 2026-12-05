@@ -1,0 +1,12 @@
+GET /health/live
+curl: (6) Could not resolve host: rescuemesh-backend-lwri.onrender.com
+000
+curl exit 6
+GET /health/ready
+curl: (6) Could not resolve host: rescuemesh-backend-lwri.onrender.com
+000
+curl exit 6
+GET /docs
+curl: (6) Could not resolve host: rescuemesh-backend-lwri.onrender.com
+000
+curl exit 6

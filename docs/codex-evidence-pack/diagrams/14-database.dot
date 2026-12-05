@@ -1,0 +1,50 @@
+digraph RescueMesh {
+  graph [rankdir=LR, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Database entity relationships", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Arrows connect parent PK to child FK. Receipt tombstones and audit logs are independent."];
+  subgraph cluster_room {
+    label="Android Room";
+    color="#7697AE";
+  r1 [label="device_identity\nPK installation_id"];
+  r2 [label="mesh_message\nPK message_id"];
+  r3 [label="emergency_request\nPK/FK message_id"];
+  r4 [label="gateway_outbox\nPK/FK message_id"];
+  r5 [label="known_peer\nPK device_id"];
+  r6 [label="forwarding_work\nPK message_id + peer_id"];
+  r7 [label="peer_ack\nPK message_id + peer_id"];
+  r8 [label="server_receipt\nPK message_id + digest"];
+  r9 [label="receipt_forwarding_work\nPK message_id + digest + peer_id"];
+  }
+  subgraph cluster_pg {
+    label="PostgreSQL";
+    color="#7697AE";
+  p1 [label="users\nPK id"];
+  p2 [label="rescue_operators\nPK/FK user_id"];
+  p3 [label="devices\nPK id"];
+  p4 [label="emergency_requests\nPK id, UNIQUE message_id"];
+  p5 [label="emergency_status_history\nPK id, FK incident_id"];
+  p6 [label="message_relay_records\nPK incident_id + gateway_device_id"];
+  p7 [label="enrollment_invites\nPK id, FK device_id"];
+  p8 [label="audit_logs\nPK id"];
+  p9 [label="device_auth_challenges\nPK id, FK invite_id"];
+  p10 [label="operator_sessions\nPK token_hash, FK user_id"];
+  }
+  r2 -> r3 [label="1 to 0..1"];
+  r2 -> r4 [label="1 to 0..1"];
+  r2 -> r6 [label="1 to many"];
+  r5 -> r6 [label="1 to many"];
+  r2 -> r7 [label="1 to many"];
+  r5 -> r7 [label="1 to many"];
+  r8 -> r9 [label="1 to many"];
+  r5 -> r9 [label="1 to many"];
+  p1 -> p2 [label="1 to 0..1"];
+  p1 -> p5 [label="1 to many"];
+  p3 -> p4 [label="1 to many"];
+  p3 -> p6 [label="1 to many"];
+  p3 -> p7 [label="1 to many"];
+  p4 -> p5 [label="1 to many"];
+  p4 -> p6 [label="1 to many"];
+  p7 -> p9 [label="1 to many"];
+  p2 -> p10 [label="1 to many"];
+}

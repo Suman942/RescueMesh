@@ -1,0 +1,17 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="System architecture", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Solid arrows show calls or transfers."];
+  a [label="Android app\nCreates encrypted SOS"];
+  b [label="RescueMesh SDK\nNearby links + durable relay"];
+  c [label="Gateway app\nUploads over HTTPS"];
+  d [label="FastAPI modular monolith"];
+  e [label="PostgreSQL"];
+  f [label="Operator dashboard"];
+  a -> b [label="Submit opaque payload"];
+  b -> c [label="Nearby DATA and ACK"];
+  c -> d [label="HTTPS sync"];
+  d -> e [label="Commit incident"];
+  f -> d [label="Authorized REST"];
+}

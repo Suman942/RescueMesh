@@ -1,0 +1,19 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Message acknowledgement flow", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Each evidence type is independent. Receipt return depends on contact."];
+  a [label="A commits SOS\nLocal evidence"];
+  b [label="B commits and sends ACK\nPeer evidence"];
+  c [label="Gateway uploads to backend"];
+  d [label="Backend commits and signs receipt\nServer evidence"];
+  e [label="A verifies receipt if return path exists"];
+  f [label="Operator acknowledges incident\nOperator evidence"];
+  g [label="Origin queries own status online"];
+  a -> b [label="Peer DATA"];
+  b -> c [label="Later contact or local gateway"];
+  c -> d [label="HTTPS"];
+  d -> e [label="Bounded receipt flooding"];
+  d -> f [label="Operator workflow"];
+  f -> g [label="Origin-scoped HTTPS"];
+}

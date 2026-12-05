@@ -1,0 +1,21 @@
+digraph RescueMesh {
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.32, nodesep=0.42, ranksep=0.64, splines=polyline, labelloc=t, label="Authentication and trust flow", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", penwidth=1.2, fontname="Arial", fontsize=15, fontcolor="#11243C", margin="0.20,0.13"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.75, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  legend [shape=note, fillcolor="#F3F5F8", fontsize=12, label="Payload encryption protects SOS details from relay-only peers."];
+  a [label="Android Keystore\nP-256 signing key"];
+  b [label="Enrollment API\nSingle-use invite + proof"];
+  c [label="Device certificate\nRealm and key binding"];
+  d [label="Nearby peer verifies\nsigned nonces and certificate"];
+  e [label="Gateway sends encrypted SOS\nand device token"];
+  f [label="Backend verifies origin and decrypts\nusing exercise key"];
+  g [label="OIDC provider authenticates operator"];
+  h [label="Backend checks session,\nrole, realm and CSRF"];
+  a -> b [label="Proof of possession"];
+  b -> c [label="Issuer signs"];
+  c -> d [label="Offline trust"];
+  c -> e [label="Device proof for token"];
+  e -> f [label="TLS and signed envelope"];
+  g -> h [label="Authenticated session"];
+  h -> f [label="Authorized incident access"];
+}

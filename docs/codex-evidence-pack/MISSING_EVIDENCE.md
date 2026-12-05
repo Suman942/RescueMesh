@@ -1,0 +1,8 @@
+# Missing evidence and manual collection
+
+1. **Official form.** Open the GeeksforGeeks participant invitation or portal. Verify the exact submission fields, deadline and time zone, video and file limits, repository access, and what Codex evidence the form accepts. The public organizer page describes building and deploying a real project, submitting it, and leaving with a live repository. The pack provides the repo link and deployment configuration. Present operation and the private form’s detailed criteria remain unverified. Evidence [E073](EVIDENCE_INDEX.md#e073).
+2. **Current staging.** Capture Render’s deployed SHA, deploy and migration status, and HTTP responses for liveness, readiness and Swagger from a reachable network. Confirm Neon migration state. Keep account details and database contents out of captures. Evidence [E051](EVIDENCE_INDEX.md#e051).
+3. **End-to-end synthetic demo.** Enroll two physical phones. Record one SOS ID from offline A through B’s saved queue, B reconnecting and uploading, operator acknowledgement and A retrieving the updated state. Capture device and APK versions and the backend SHA. Test delayed A–B–C separately.
+4. **Fresh test proof.** Use disposable PostgreSQL and a writable Android SDK and Gradle cache. Save database suite results, Android JUnit/lint and APK build output with the audited SHA. Evidence [E052](EVIDENCE_INDEX.md#e052).
+5. **Unattributed work.** Verify any additional historical model or effort against the actual build turn. **Not available – manual verification required** where metadata is missing.
+6. **Historical credential.** A source conversation contains a database credential that was excluded. Confirm rotation before sharing any source conversation. Share reviewed excerpts only.

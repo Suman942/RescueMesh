@@ -1,0 +1,87 @@
+digraph RescueMesh {
+  graph [bgcolor="#F8FAFC", pad=0.32, nodesep=0.75, ranksep=0.52, splines=line, labelloc=t, label="End-to-end SOS communication", fontname="Arial Bold", fontsize=23, fontcolor="#11243C"];
+  node [fontname="Arial", fontsize=14, fontcolor="#11243C"];
+  edge [color="#557C9A", penwidth=1.2, arrowsize=0.72, fontname="Arial", fontsize=12, fontcolor="#28445F"];
+  { rank=same; head0 [group="lane0", shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", label="Phone A"]; head1 [group="lane1", shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", label="Phone B"]; head2 [group="lane2", shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", label="Phone C"]; head3 [group="lane3", shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", label="FastAPI"]; head4 [group="lane4", shape=box, style="rounded,filled", fillcolor="#E8F2FA", color="#7697AE", label="Operator"]; }
+  head0 -> head1 -> head2 -> head3 -> head4 [style=invis, weight=100];
+  { rank=same; p0_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p0_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p0_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p0_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p0_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p0_0 -> p0_1 -> p0_2 -> p0_3 -> p0_4 [style=invis, weight=100];
+  head0 -> p0_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  head1 -> p0_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  head2 -> p0_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  head3 -> p0_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  head4 -> p0_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p0_0 -> p0_0 [label="Create and store SOS offline"];
+  { rank=same; p1_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p1_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p1_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p1_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p1_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p1_0 -> p1_1 -> p1_2 -> p1_3 -> p1_4 [style=invis, weight=100];
+  p0_0 -> p1_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p0_1 -> p1_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p0_2 -> p1_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p0_3 -> p1_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p0_4 -> p1_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p1_0 -> p1_1 [label="DATA · direct Nearby contact", constraint=false];
+  { rank=same; p2_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p2_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p2_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p2_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p2_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p2_0 -> p2_1 -> p2_2 -> p2_3 -> p2_4 [style=invis, weight=100];
+  p1_0 -> p2_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p1_1 -> p2_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p1_2 -> p2_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p1_3 -> p2_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p1_4 -> p2_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p2_1 -> p2_0 [label="ACK · after B commits", constraint=false];
+  { rank=same; p3_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p3_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p3_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p3_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p3_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p3_0 -> p3_1 -> p3_2 -> p3_3 -> p3_4 [style=invis, weight=100];
+  p2_0 -> p3_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p2_1 -> p3_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p2_2 -> p3_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p2_3 -> p3_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p2_4 -> p3_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p3_1 -> p3_1 [label="Restart and await C"];
+  { rank=same; p4_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p4_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p4_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p4_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p4_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p4_0 -> p4_1 -> p4_2 -> p4_3 -> p4_4 [style=invis, weight=100];
+  p3_0 -> p4_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p3_1 -> p4_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p3_2 -> p4_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p3_3 -> p4_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p3_4 -> p4_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p4_1 -> p4_2 [label="DATA · later direct contact", constraint=false];
+  { rank=same; p5_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p5_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p5_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p5_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p5_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p5_0 -> p5_1 -> p5_2 -> p5_3 -> p5_4 [style=invis, weight=100];
+  p4_0 -> p5_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p4_1 -> p5_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p4_2 -> p5_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p4_3 -> p5_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p4_4 -> p5_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p5_2 -> p5_1 [label="ACK · after C commits", constraint=false];
+  { rank=same; p6_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p6_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p6_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p6_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p6_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p6_0 -> p6_1 -> p6_2 -> p6_3 -> p6_4 [style=invis, weight=100];
+  p5_0 -> p6_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p5_1 -> p6_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p5_2 -> p6_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p5_3 -> p6_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p5_4 -> p6_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p6_2 -> p6_3 [label="HTTPS sync · after internet returns", constraint=false];
+  { rank=same; p7_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p7_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p7_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p7_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p7_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p7_0 -> p7_1 -> p7_2 -> p7_3 -> p7_4 [style=invis, weight=100];
+  p6_0 -> p7_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p6_1 -> p7_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p6_2 -> p7_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p6_3 -> p7_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p6_4 -> p7_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p7_3 -> p7_2 [label="Signed receipt · after server commit", constraint=false];
+  { rank=same; p8_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p8_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p8_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p8_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p8_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p8_0 -> p8_1 -> p8_2 -> p8_3 -> p8_4 [style=invis, weight=100];
+  p7_0 -> p8_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p7_1 -> p8_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p7_2 -> p8_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p7_3 -> p8_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p7_4 -> p8_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p8_4 -> p8_3 [label="Read and acknowledge incident", constraint=false];
+  { rank=same; p9_0 [group="lane0", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p9_1 [group="lane1", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p9_2 [group="lane2", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p9_3 [group="lane3", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; p9_4 [group="lane4", shape=point, width=0.045, height=0.045, color="#7697AE", label=""]; }
+  p9_0 -> p9_1 -> p9_2 -> p9_3 -> p9_4 [style=invis, weight=100];
+  p8_0 -> p9_0 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p8_1 -> p9_1 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p8_2 -> p9_2 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p8_3 -> p9_3 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p8_4 -> p9_4 [style=dashed, arrowhead=none, color="#A4B7C7", weight=10];
+  p9_3 -> p9_4 [label="Return committed operator status", constraint=false];
+}

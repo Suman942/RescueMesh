@@ -20,7 +20,9 @@ from sqlalchemy.engine import Connection
 from rescuemesh.device_auth import Database, DeviceAuthError
 from rescuemesh.device_credentials import base64url, digest
 from rescuemesh.operator_models import (
-    LOCAL_ADMIN_ISSUER, local_admin_credentials, login_states, operator_sessions, operators, users,
+    LOCAL_ADMIN_ISSUER, LOCAL_DEMO_EMAIL, LOCAL_DEMO_ISSUER, LOCAL_DEMO_NAME,
+    canonical_demo_conditions, demo_credential_query, local_admin_credentials,
+    local_demo_credentials, login_states, operator_sessions, operators, users,
 )
 
 
@@ -53,6 +55,9 @@ class OidcSettings:
             return None
         if not all(settings.values()):
             raise ValueError("Operator OIDC configuration is incomplete.")
+
+        if settings["issuer"] == LOCAL_DEMO_ISSUER:
+            raise ValueError("The local demo issuer is reserved.")
 
         for field in ("issuer", "authorization_url", "token_url", "jwks_url", "callback_url"):
             url = urlsplit(settings[field])
@@ -242,6 +247,7 @@ class OperatorSession:
     role: OperatorRole
     csrf: str
     csrf_hash: str
+    is_demo: bool = False
 
     def require_realm(self, realm_id: UUID) -> None:
         if self.realm_id != realm_id:
@@ -260,31 +266,56 @@ class OperatorSession:
             raise operator_forbidden()
 
 
-def operator_session(request: Request, db: Database) -> OperatorSession:
+def demo_enabled(request: Request) -> bool:
+    return getattr(request.app.state, "local_demo_enabled", False)
+
+
+def authenticated_session(request: Request, db: Database) -> OperatorSession:
     cookie = request.cookies.get(SESSION_COOKIE)
     row = None
+    is_demo = False
     config = request.app.state.operator_oidc
     issuers = [LOCAL_ADMIN_ISSUER]
     if config is not None:
         issuers.append(config.issuer)
     if valid_opaque_token(cookie):
+        identity = operator_sessions.join(operators).join(users)
+        query = select(
+            operator_sessions.c.user_id, operator_sessions.c.csrf_token_hash,
+            operators.c.realm_id, operators.c.role,
+        ).where(
+            operator_sessions.c.token_hash == digest(cookie),
+            operator_sessions.c.revoked_at.is_(None),
+            operator_sessions.c.expires_at > datetime.now(UTC),
+        )
         with db.connect() as conn:
             row = conn.execute(
-                select(operator_sessions.c.user_id, operator_sessions.c.csrf_token_hash,
-                       operators.c.realm_id, operators.c.role)
-                .select_from(operator_sessions.join(operators).join(users))
-                .where(
-                    operator_sessions.c.token_hash == digest(cookie),
-                    operator_sessions.c.revoked_at.is_(None),
-                    operator_sessions.c.expires_at > datetime.now(UTC),
+                query.select_from(identity).where(
                     users.c.disabled_at.is_(None), users.c.issuer.in_(issuers),
                 ),
             ).mappings().one_or_none()
+            if row is None and demo_enabled(request):
+                row = conn.execute(
+                    query.select_from(identity.join(local_demo_credentials,
+                        operators.c.user_id == local_demo_credentials.c.user_id,
+                    )).where(*canonical_demo_conditions()),
+                ).mappings().one_or_none()
+                is_demo = row is not None
     if row is None:
         raise DeviceAuthError(401, "invalid_operator_session", "A valid operator session is required.")
     return OperatorSession(
         row["user_id"], row["realm_id"], row["role"], csrf_token(cookie), row["csrf_token_hash"],
+        is_demo=is_demo,
     )
+
+
+AuthenticatedOperator = Annotated[OperatorSession, Depends(authenticated_session)]
+
+
+def operator_session(session: AuthenticatedOperator) -> OperatorSession:
+    if session.is_demo:
+        raise operator_forbidden()
+    return session
 
 
 CurrentOperator = Annotated[OperatorSession, Depends(operator_session)]
@@ -297,17 +328,32 @@ class OperatorProfile(BaseModel):
     csrfToken: str
 
 
+class DemoOperatorProfile(OperatorProfile):
+    identity: Literal["demo"]
+    displayName: Literal["RescueMesh Demo"]
+    email: Literal["demo@rescuemesh.example"]
+    verified: Literal[True]
+
+
 @router.get("/v1/operators/me", operation_id="getOperatorSession")
-def current_operator(response: Response, session: CurrentOperator) -> OperatorProfile:
+def current_operator(
+    response: Response, session: AuthenticatedOperator,
+) -> DemoOperatorProfile | OperatorProfile:
     response.headers["Cache-Control"] = "no-store"
-    return OperatorProfile(
+    profile = OperatorProfile(
         userId=session.user_id, realmId=session.realm_id, role=session.role, csrfToken=session.csrf,
     )
+    if session.is_demo:
+        return DemoOperatorProfile(
+            **profile.model_dump(), identity="demo", displayName=LOCAL_DEMO_NAME,
+            email=LOCAL_DEMO_EMAIL, verified=True,
+        )
+    return profile
 
 
 @router.post("/auth/logout", status_code=204, operation_id="endOperatorSession")
 def end_operator_session(
-    request: Request, session: CurrentOperator, db: Database,
+    request: Request, session: AuthenticatedOperator, db: Database,
     csrf: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
 ) -> Response:
     session.require_csrf(csrf)
@@ -329,4 +375,6 @@ def operator_auth_status(request: Request, response: Response, db: Database) -> 
     with db.connect() as conn:
         if conn.execute(select(local_admin_credentials.c.user_id).limit(1)).first():
             result["localConfigured"] = True
+        if demo_enabled(request) and conn.execute(demo_credential_query()).first():
+            result["demoConfigured"] = True
     return result

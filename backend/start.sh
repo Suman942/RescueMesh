@@ -9,4 +9,8 @@ if [ -n "${RESCUEMESH_LOCAL_ADMIN_SETUP_PASSWORD:-}" ]; then
     python -m rescuemesh.provision_local_admin --bootstrap
 fi
 
+if [ "${RESCUEMESH_DEMO_ENABLED:-false}" = "true" ]; then
+    python -m rescuemesh.provision_demo
+fi
+
 exec uvicorn rescuemesh.main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1 --no-access-log

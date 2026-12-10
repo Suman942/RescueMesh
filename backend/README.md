@@ -68,6 +68,29 @@ The dashboard supports one pre-provisioned local administrator, `admin@gmail.com
 
 To recover access or replace an expired temporary password, run `python -m rescuemesh.provision_local_admin <realm-uuid> --reset`. This revokes the account’s active sessions and generates a fresh temporary password.
 
+### Set up the local reviewer demo
+
+The dashboard offers a pre-provisioned viewer named RescueMesh Demo when demo mode is enabled and the canonical seed is active. Reviewers sign in over HTTPS as `demo@rescuemesh.example` or `rescuemesh_demo`. The demo session has read-only access to synthetic SOS and device fixtures. The reserved demo Realm is provisioned independently of phone enrollment.
+
+#### Provision manually
+
+1. From the `backend` directory at the approved revision, use a private terminal with `RESCUEMESH_DATABASE_URL` set to the intended PostgreSQL database. For a Render rollout, verify the same Neon branch, endpoint and database privately against the service configuration. Use an authorized database role with privileges to run migrations and provision the demo identity.
+2. Set `RESCUEMESH_DEMO_ENABLED=true` and supply a strong `RESCUEMESH_DEMO_PASSWORD` through a private environment variable injection method, such as a password manager. Keep secret values out of shell history, terminal output, CI logs and source files. Use the same password configured in Render when provisioning its database.
+3. Run the following commands, and stop if either fails.
+
+   ```powershell
+   python -m alembic upgrade head
+   python -m rescuemesh.provision_demo
+   ```
+
+4. Start or restart the application with `RESCUEMESH_DEMO_ENABLED=true` and the configured demo password in its environment. Provisioning can be repeated with the same password and canonical identity. A password mismatch fails provisioning. To use the existing seed, restore the original password in the application environment. Clear secret variables from the provisioning terminal when finished.
+
+For automatic provisioning and verification, follow the [Render rollout procedure](../docs/DEPLOYMENT.md#roll-out-the-local-reviewer-demo).
+
+#### Disable reviewer access
+
+Set `RESCUEMESH_DEMO_ENABLED=false` or remove it from the service runtime environment and restart the service with the new settings. Confirm `/auth/status` omits `demoConfigured` and a previously signed-in demo session can no longer read the demo projections. Disabling leaves the seed in PostgreSQL. Remove `RESCUEMESH_DEMO_PASSWORD` from the service environment if it is no longer needed there. Re-enabling against the same seed requires its existing password. The demo CLI supports provisioning and verification of the existing seed.
+
 ### Set up identity-provider sign-in
 
 Apply migration `0004` with `python -m alembic upgrade head`. Register a confidential OIDC client for Authorization Code with PKCE S256, RS256 ID tokens, and `client_secret_basic` token endpoint authentication. Set these environment variables on the API process.

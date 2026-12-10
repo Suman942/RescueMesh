@@ -118,9 +118,17 @@ Server revocation is a separate action for an authorized staging administrator. 
 - If a migration fails, check the selected branch and role, inspect `alembic current`, and resolve the error before retrying. Preserve the existing schema and data. Run upgrades against the intended staging database only.
 - If enrollment returns a credentials error, check the three key files and expiry, verify the service's precise HTTPS origin, and issue invitations against the same Neon branch. Android allows a longer read timeout for first requests after a cold start. Wake the service before starting the live demo.
 
+## Roll out the local reviewer demo
+
+1. In Render, open the existing RescueMesh web service and verify which Neon branch and database its `RESCUEMESH_DATABASE_URL` targets. Compare the endpoint and database name privately against the intended staging target. Keep the URL and database credentials out of screenshots and logs.
+2. In the service's Environment settings, set `RESCUEMESH_MIGRATE_ON_START=true` and `RESCUEMESH_DEMO_ENABLED=true`. Set `RESCUEMESH_DEMO_PASSWORD` to a strong password stored in an approved password manager. Enter it directly in the Render environment and share it with reviewers through a private channel. Use the existing password if this database has already been seeded. Keep it out of Git, build arguments, URLs and command history.
+3. Apply the environment settings and deploy the approved revision on the existing service. Leave its service name and auto-deploy settings as configured. Confirm that Render reports the approved commit and that startup completes. Startup runs Alembic before provisioning the demo identity. If migration or provisioning fails, inspect the startup error privately and check the Neon target, migration privileges and configured password before retrying. For manual provisioning and disabling, see [the backend setup guide](../backend/README.md#set-up-the-local-reviewer-demo).
+4. Open `/health/live` and `/health/ready` on the service's HTTPS origin. Check revision `0008` with `python -m alembic current` from a private terminal connected to the same database. Confirm `/auth/status` includes `demoConfigured: true`.
+5. In a fresh private browser session, sign in with `demo@rescuemesh.example` or `rescuemesh_demo`. Confirm `/v1/operators/me` reports `identity: "demo"` and `role: "viewer"`. Verify that the dashboard labels its SOS and device records as synthetic and that each fixture SOS points to a device returned by `/v1/demo/devices`. Using the same session, verify that standard incident list, summary and detail reads are denied. Check incident status and device enrollment or token authorization against disposable staging with synthetic identifiers if exercising rejection on mutating routes. Sign out and confirm the demo projections require authentication again. Keep cookies, CSRF tokens and login payloads out of recorded evidence.
+
 ## Competition checklist
 
-- Confirm both dashboards still show Free and the backend is at migration `0006`.
+- Confirm both dashboards still show Free and the backend is at migration `0008`.
 - Open readiness and Swagger on the demo network. Confirm automatic enrollment is open and pre-enroll phones while online.
 - Use synthetic SOS details. Verify offline queueing after restart and demonstrate the independent two-phone drill.
 - Verify duplicate API submissions, operator acknowledgement, and origin status when those live integrations have been exercised.

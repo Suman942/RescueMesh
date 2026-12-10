@@ -2,10 +2,18 @@ from sqlalchemy import (
     CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, UniqueConstraint, Uuid,
 )
 
+from uuid import UUID
+
 from rescuemesh.models import metadata
 
 LOCAL_ADMIN_ISSUER = "urn:rescuemesh:local-admin"
 LOCAL_ADMIN_EMAIL = "admin@gmail.com"
+LOCAL_DEMO_ISSUER = "urn:rescuemesh:local-demo"
+LOCAL_DEMO_EMAIL = "demo@rescuemesh.example"
+LOCAL_DEMO_ALIAS = "rescuemesh_demo"
+LOCAL_DEMO_NAME = "RescueMesh Demo"
+LOCAL_DEMO_USER_ID = UUID("17bc3dc6-4317-4e05-a2a4-76c350df1886")
+LOCAL_DEMO_REALM_ID = UUID("d319f65d-f794-48f5-94a6-cb3aa1cde790")
 
 
 users = Table(
@@ -52,3 +60,31 @@ local_admin_credentials = Table(
     Column("failed_attempts", Integer, nullable=False),
     Column("locked_until", DateTime(timezone=True)),
 )
+
+local_demo_credentials = Table(
+    "local_demo_credentials", metadata,
+    Column("user_id", Uuid, ForeignKey("rescue_operators.user_id"), primary_key=True),
+    Column("salt", String(32), nullable=False),
+    Column("password_hash", String(64), nullable=False),
+)
+
+
+def canonical_demo_conditions():
+    return (
+        users.c.id == LOCAL_DEMO_USER_ID,
+        users.c.issuer == LOCAL_DEMO_ISSUER,
+        users.c.subject == LOCAL_DEMO_EMAIL,
+        users.c.disabled_at.is_(None),
+        operators.c.role == "viewer",
+        operators.c.realm_id == LOCAL_DEMO_REALM_ID,
+    )
+
+
+def demo_credential_query():
+    from sqlalchemy import select
+
+    return (
+        select(local_demo_credentials)
+        .select_from(local_demo_credentials.join(operators).join(users))
+        .where(*canonical_demo_conditions())
+    )

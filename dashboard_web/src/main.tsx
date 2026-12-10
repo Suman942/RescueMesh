@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { acknowledgeIncident, ApiError, authStatus, incidentDetail, incidentPage, incidentSummary, label, operatorSession,
   signInLocal, signOut, type IncidentDetail, type Session, type Summary } from './api'
 import type { Incident } from './incidents'
+import { DemoSignIn, DemoWorkspace } from './demo'
 import './styles.css'
 
 const timestamp = new Intl.DateTimeFormat(undefined, {
@@ -292,16 +293,22 @@ function LiveApp() {
   const [signingOut, setSigningOut] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
   const [retry, setRetry] = useState(0)
-  const [methods, setMethods] = useState({ oidc: false, local: false })
+  const [methods, setMethods] = useState({ oidc: false, local: false, demo: false })
+  const [showDemoSignIn, setShowDemoSignIn] = useState(false)
+
+  function refreshSession() {
+    setAuth('loading')
+    setRetry((value) => value + 1)
+  }
 
   useEffect(() => {
     const abort = new AbortController()
     async function load() {
       try {
-        const { configured, localConfigured = false } = await authStatus(abort.signal)
+        const { configured, localConfigured = false, demoConfigured = false } = await authStatus(abort.signal)
         if (abort.signal.aborted) return
-        setMethods({ oidc: configured, local: localConfigured })
-        if (!configured && !localConfigured) {
+        setMethods({ oidc: configured, local: localConfigured, demo: demoConfigured })
+        if (!configured && !localConfigured && !demoConfigured) {
           setAuth('unconfigured')
           return
         }
@@ -338,10 +345,17 @@ function LiveApp() {
   if (!session) return (
     <Entry>
       {auth === 'loading' && <p role="status">Checking operator session…</p>}
-      {auth === 'ready' && methods.local && <LocalAdminSignIn onSignedIn={() => {
-        setAuth('loading')
-        setRetry((value) => value + 1)
-      }} />}
+      {auth === 'ready' && methods.local && (!methods.demo || !showDemoSignIn) && (
+        <LocalAdminSignIn onSignedIn={refreshSession} />
+      )}
+      {auth === 'ready' && methods.demo && (showDemoSignIn || !methods.local) && (
+        <DemoSignIn onSignedIn={refreshSession} />
+      )}
+      {auth === 'ready' && methods.local && methods.demo && (
+        <button className="demo-sign-in-toggle back" type="button" onClick={() => setShowDemoSignIn((value) => !value)}>
+          {showDemoSignIn ? 'Use administrator sign-in' : 'Use demo sign-in'}
+        </button>
+      )}
       {auth === 'ready' && methods.oidc && <a className="primary sign-in" href="/auth/login">Sign in as operator</a>}
       {auth === 'unconfigured' && <p role="status">Operator sign-in is not configured on this server.</p>}
       {auth === 'failed' && (
@@ -353,11 +367,11 @@ function LiveApp() {
     </Entry>
   )
   return (
-    <Workspace tag={label(session.role)} action={
+    <Workspace tag={session.identity === 'demo' ? session.displayName ?? 'RescueMesh Demo' : label(session.role)} action={
       <button disabled={signingOut} onClick={() => void logout()}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
     }>
       {logoutFailed && <p role="alert">Could not sign out. Try again.</p>}
-      <LiveIncidents session={session} expire={expire} />
+      {session.identity === 'demo' ? <DemoWorkspace expire={expire} /> : <LiveIncidents session={session} expire={expire} />}
     </Workspace>
   )
 }

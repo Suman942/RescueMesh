@@ -4,6 +4,91 @@ info:
   version: 0.1.0
   description: Same-origin operator API and TLS device API. SOS content is encrypted in transit.
 paths:
+  /auth/local/demo/login:
+    post:
+      operationId: signInLocalDemo
+      summary: Sign in as the pre-provisioned synthetic demo viewer
+      description: Sets the operator session cookie. All responses use Cache-Control no-store. Auth status advertises demoConfigured only while the demo is enabled and its canonical seed is active.
+      security: []
+      parameters:
+        - name: X-RescueMesh-Login
+          in: header
+          required: true
+          schema: {type: string, enum: ['1']}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  minLength: 1
+                  maxLength: 254
+                  description: Accepts demo@rescuemesh.example or rescuemesh_demo.
+                password: {type: string, format: password, minLength: 1, maxLength: 256}
+      responses:
+        '204': {description: Demo session issued}
+        '401': {description: Invalid demo credentials or demo disabled}
+        '422': {description: Invalid request shape}
+        '429': {description: Attempts or concurrent requests exceeded the login limit}
+  /v1/demo/incidents:
+    get:
+      operationId: listDemoIncidents
+      summary: List synthetic SOS fixtures
+      description: Requires the demo session cookie. Its operator profile includes identity demo, displayName RescueMesh Demo, email demo@rescuemesh.example, and verified true. Responses use Cache-Control no-store.
+      responses:
+        '200':
+          description: Synthetic SOS fixtures
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, category, priority, status, note, receivedAt, originDeviceId]
+                      properties:
+                        id: {type: string}
+                        category: {type: string}
+                        priority: {type: string}
+                        status: {type: string}
+                        note: {type: string}
+                        receivedAt: {type: string, format: date-time}
+                        originDeviceId: {type: string}
+        '401': {description: Invalid operator session}
+        '403': {description: Demo session required}
+  /v1/demo/devices:
+    get:
+      operationId: listDemoDevices
+      summary: List synthetic devices
+      description: Requires the demo session cookie. Responses use Cache-Control no-store.
+      responses:
+        '200':
+          description: Synthetic device fixtures
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, status]
+                      properties:
+                        id: {type: string}
+                        label: {type: string}
+                        status: {type: string}
+        '401': {description: Invalid operator session}
+        '403': {description: Demo session required}
   /auth/status:
     get:
       operationId: getOperatorAuthStatus

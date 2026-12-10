@@ -65,6 +65,11 @@ p { line-height: 1.55; }
 .operator-login { gap: 1rem; }
 .operator-login input { font: inherit; padding: .65rem; border: 1px solid var(--line); border-radius: .45rem; }
 .operator-login .primary { justify-self: start; margin-top: 0; }
+.demo-sign-in-toggle { display: block; margin-top: 1rem; }
+.demo-workspace { display: grid; gap: 1.25rem; }
+.demo-workspace .surface > p { padding: 0 1.2rem 1rem; }
+.demo-workspace .table-scroll td { overflow-wrap: anywhere; }
+.demo-workspace .primary { justify-self: start; margin-top: 0; }
 
 .topbar {
   background: #101e1b;

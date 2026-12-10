@@ -6,7 +6,27 @@ export class ApiError extends Error {
   }
 }
 
-export type Session = { realmId: string; role: string; csrfToken: string }
+export type Session = {
+  realmId: string
+  role: string
+  csrfToken: string
+  identity?: 'demo'
+  displayName?: string
+  email?: string
+  verified?: boolean
+}
+
+export type DemoIncident = {
+  id: string
+  category: string
+  priority: string
+  status: string
+  note: string | null
+  receivedAt: string
+  originDeviceId: string
+}
+
+export type DemoDevice = { id: string; label: string; status: string }
 type WireIncident = Omit<Incident, 'note' | 'reportedHops' | 'location'> & {
   note?: string | null
   reportedHops?: number | null
@@ -45,7 +65,7 @@ async function get<T>(path: string, signal: AbortSignal): Promise<T> {
 }
 
 export const authStatus = (signal: AbortSignal) =>
-  get<{ configured: boolean; localConfigured?: boolean }>('/auth/status', signal)
+  get<{ configured: boolean; localConfigured?: boolean; demoConfigured?: true }>('/auth/status', signal)
 export const operatorSession = (signal: AbortSignal) => get<Session>('/v1/operators/me', signal)
 
 export async function signInLocal(email: string, password: string, newPassword?: string) {
@@ -55,6 +75,19 @@ export async function signInLocal(email: string, password: string, newPassword?:
     body: JSON.stringify({ email, password, newPassword }),
   })
 }
+
+export async function signInDemo(email: string, password: string) {
+  await request('/auth/local/demo/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RescueMesh-Login': '1' },
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export const demoIncidents = (signal: AbortSignal) =>
+  get<{ items: DemoIncident[] }>('/v1/demo/incidents', signal)
+export const demoDevices = (signal: AbortSignal) =>
+  get<{ items: DemoDevice[] }>('/v1/demo/devices', signal)
 
 export async function signOut(csrf: string) {
   await request('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': csrf } })

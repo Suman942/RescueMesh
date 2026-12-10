@@ -1,9 +1,29 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiError, demoDevices, demoIncidents, label, signInDemo, type DemoDevice, type DemoIncident } from './api'
+import {
+  ApiError, demoDevices, demoIncidents, label, registerDemoReviewer, signInDemo, type DemoDevice, type DemoIncident,
+} from './api'
 
-export function DemoSignIn({ onSignedIn }: { onSignedIn: () => void }) {
+function demoAuthError(status: number, registering: boolean) {
+  if (registering) {
+    if (status === 404) return 'Reviewer registration is currently unavailable.'
+    if (status === 409) return 'This email is already registered or reserved. Sign in or use a different email.'
+    if (status === 429) return 'Too many registration attempts. Try again shortly.'
+    if (status === 422) return 'Enter a valid email and a password of 12–128 characters.'
+    return 'Could not create your reviewer account. Try again.'
+  }
+  if (status === 401) return 'The demo credentials are invalid or demo sign-in is unavailable.'
+  if (status === 429) return 'Too many sign-in attempts. Try again shortly.'
+  if (status === 422) return 'Check your demo email or username and password and try again.'
+  return 'Demo sign-in failed. Try again.'
+}
+
+export function DemoSignIn({ registrationEnabled, onSignedIn }: {
+  registrationEnabled: boolean; onSignedIn: () => void
+}) {
+  const [showRegistration, setShowRegistration] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const registering = registrationEnabled && showRegistration
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -12,33 +32,46 @@ export function DemoSignIn({ onSignedIn }: { onSignedIn: () => void }) {
     setPending(true)
     setError('')
     try {
-      await signInDemo(String(fields.get('email')), String(fields.get('password')))
+      const authenticate = registering ? registerDemoReviewer : signInDemo
+      await authenticate(String(fields.get('email')), String(fields.get('password')))
       form.reset()
       onSignedIn()
     } catch (failure) {
-      const status = failure instanceof ApiError ? failure.status : 0
-      if (status === 401) setError('The demo credentials are invalid or demo sign-in is unavailable.')
-      else if (status === 429) setError('Too many sign-in attempts. Try again shortly.')
-      else if (status === 422) setError('Check your demo username and password and try again.')
-      else setError('Demo sign-in failed. Try again.')
+      setError(demoAuthError(failure instanceof ApiError ? failure.status : 0, registering))
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <form className="operator-login" onSubmit={(event) => void submit(event)}>
-      <label>Demo email or username
-        <input name="email" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} required />
-      </label>
-      <label>Demo password
-        <input name="password" type="password" autoComplete="current-password" maxLength={256} required />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <button type="submit" className="primary" disabled={pending}>
-        {pending ? 'Signing in…' : 'Sign in to demo'}
-      </button>
-    </form>
+    <>
+      <form key={String(registering)} className="operator-login" onSubmit={(event) => void submit(event)}>
+        <label>{registering ? 'Reviewer email' : 'Demo email or username'}
+          <input name="email" type={registering ? 'email' : 'text'} autoComplete="username"
+            autoCapitalize="none" spellCheck={false} maxLength={254} required />
+        </label>
+        <label>{registering ? 'Create a password' : 'Demo password'}
+          <input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
+            minLength={registering ? 12 : undefined} maxLength={registering ? 128 : 256}
+            aria-describedby={registering ? 'reviewer-password-hint' : undefined} required />
+        </label>
+        {registering && <span id="reviewer-password-hint" className="muted">Use 12–128 characters.</span>}
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="primary" disabled={pending}>
+          {registering
+            ? (pending ? 'Creating account…' : 'Create reviewer account')
+            : (pending ? 'Signing in…' : 'Sign in to demo')}
+        </button>
+      </form>
+      {registrationEnabled && (
+        <button className="demo-sign-in-toggle back" type="button" disabled={pending} onClick={() => {
+          setError('')
+          setShowRegistration(!showRegistration)
+        }}>
+          {registering ? 'Back to demo sign-in' : 'Register as a reviewer'}
+        </button>
+      )}
+    </>
   )
 }
 

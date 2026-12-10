@@ -126,6 +126,14 @@ Server revocation is a separate action for an authorized staging administrator. 
 4. Open `/health/live` and `/health/ready` on the service's HTTPS origin. Check revision `0008` with `python -m alembic current` from a private terminal connected to the same database. Confirm `/auth/status` includes `demoConfigured: true`.
 5. In a fresh private browser session, sign in with `demo@rescuemesh.example` or `rescuemesh_demo`. Confirm `/v1/operators/me` reports `identity: "demo"` and `role: "viewer"`. Verify that the dashboard labels its SOS and device records as synthetic and that each fixture SOS points to a device returned by `/v1/demo/devices`. Using the same session, verify that standard incident list, summary and detail reads are denied. Check incident status and device enrollment or token authorization against disposable staging with synthetic identifiers if exercising rejection on mutating routes. Sign out and confirm the demo projections require authentication again. Keep cookies, CSRF tokens and login payloads out of recorded evidence.
 
+## Roll out reviewer self-registration
+
+1. Confirm the Render service targets the intended Neon database. Set `RESCUEMESH_MIGRATE_ON_START=true` and `RESCUEMESH_DEMO_REGISTRATION_ENABLED=true` in Render. The reviewer flow uses migration `0008`, which also provides the credential storage for the shared demo.
+2. For reviewer-only access, set `RESCUEMESH_DEMO_ENABLED=false`. This lets the service start if a previous rollout left that flag enabled with an empty `RESCUEMESH_DEMO_PASSWORD`. To offer both access methods, enable the shared demo separately and follow its password and provisioning steps above.
+3. Deploy the approved revision and confirm `/health/live` and `/health/ready` return HTTP 200. From a private terminal connected to the same database, confirm `python -m alembic current` reports `0008`. Confirm `/auth/status` reports `demoRegistrationEnabled: true` and, for a reviewer-only rollout, omits `demoConfigured`.
+4. In a fresh private browser session, use **Register as a reviewer** with a synthetic email address and a unique password. Confirm the session opens the synthetic SOS and device views and `/v1/operators/me` reports `identity: "demo"` and `role: "viewer"`. Sign out, sign back in with the same credentials, and confirm ordinary incident reads remain denied. Exercise rejection of live-data mutations against disposable staging with synthetic identifiers. Keep credentials and session tokens out of validation records.
+5. To disable reviewer registration and reviewer sign-in, set `RESCUEMESH_DEMO_REGISTRATION_ENABLED=false` and redeploy. Confirm `/auth/status` omits `demoRegistrationEnabled` and a previously signed-in reviewer can no longer access demo projections. Existing reviewer records remain in PostgreSQL.
+
 ## Competition checklist
 
 - Confirm both dashboards still show Free and the backend is at migration `0008`.

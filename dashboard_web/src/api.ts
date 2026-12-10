@@ -65,7 +65,12 @@ async function get<T>(path: string, signal: AbortSignal): Promise<T> {
 }
 
 export const authStatus = (signal: AbortSignal) =>
-  get<{ configured: boolean; localConfigured?: boolean; demoConfigured?: true }>('/auth/status', signal)
+  get<{
+    configured: boolean
+    localConfigured?: boolean
+    demoConfigured?: true
+    demoRegistrationEnabled?: true
+  }>('/auth/status', signal)
 export const operatorSession = (signal: AbortSignal) => get<Session>('/v1/operators/me', signal)
 
 export async function signInLocal(email: string, password: string, newPassword?: string) {
@@ -78,6 +83,14 @@ export async function signInLocal(email: string, password: string, newPassword?:
 
 export async function signInDemo(email: string, password: string) {
   await request('/auth/local/demo/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RescueMesh-Login': '1' },
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export async function registerDemoReviewer(email: string, password: string) {
+  await request('/auth/local/demo/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-RescueMesh-Login': '1' },
     body: JSON.stringify({ email, password }),

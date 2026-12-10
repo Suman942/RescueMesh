@@ -293,7 +293,7 @@ function LiveApp() {
   const [signingOut, setSigningOut] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
   const [retry, setRetry] = useState(0)
-  const [methods, setMethods] = useState({ oidc: false, local: false, demo: false })
+  const [methods, setMethods] = useState({ oidc: false, local: false, demo: false, demoRegistration: false })
   const [showDemoSignIn, setShowDemoSignIn] = useState(false)
 
   function refreshSession() {
@@ -305,9 +305,15 @@ function LiveApp() {
     const abort = new AbortController()
     async function load() {
       try {
-        const { configured, localConfigured = false, demoConfigured = false } = await authStatus(abort.signal)
+        const status = await authStatus(abort.signal)
+        const { configured, localConfigured = false, demoConfigured = false } = status
         if (abort.signal.aborted) return
-        setMethods({ oidc: configured, local: localConfigured, demo: demoConfigured })
+        setMethods({
+          oidc: configured,
+          local: localConfigured,
+          demo: demoConfigured,
+          demoRegistration: status.demoRegistrationEnabled === true,
+        })
         if (!configured && !localConfigured && !demoConfigured) {
           setAuth('unconfigured')
           return
@@ -349,7 +355,7 @@ function LiveApp() {
         <LocalAdminSignIn onSignedIn={refreshSession} />
       )}
       {auth === 'ready' && methods.demo && (showDemoSignIn || !methods.local) && (
-        <DemoSignIn onSignedIn={refreshSession} />
+        <DemoSignIn registrationEnabled={methods.demoRegistration} onSignedIn={refreshSession} />
       )}
       {auth === 'ready' && methods.local && methods.demo && (
         <button className="demo-sign-in-toggle back" type="button" onClick={() => setShowDemoSignIn((value) => !value)}>

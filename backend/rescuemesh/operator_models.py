@@ -9,6 +9,8 @@ from rescuemesh.models import metadata
 LOCAL_ADMIN_ISSUER = "urn:rescuemesh:local-admin"
 LOCAL_ADMIN_EMAIL = "admin@gmail.com"
 LOCAL_DEMO_ISSUER = "urn:rescuemesh:local-demo"
+LOCAL_DEMO_REVIEWER_ISSUER = "urn:rescuemesh:demo-reviewer"
+LOCAL_DEMO_ISSUERS = (LOCAL_DEMO_ISSUER, LOCAL_DEMO_REVIEWER_ISSUER)
 LOCAL_DEMO_EMAIL = "demo@rescuemesh.example"
 LOCAL_DEMO_ALIAS = "rescuemesh_demo"
 LOCAL_DEMO_NAME = "RescueMesh Demo"
@@ -80,6 +82,16 @@ def canonical_demo_conditions():
     )
 
 
+def reviewer_demo_conditions():
+    return (
+        users.c.issuer == LOCAL_DEMO_REVIEWER_ISSUER,
+        users.c.id != LOCAL_DEMO_USER_ID,
+        users.c.disabled_at.is_(None),
+        operators.c.role == "viewer",
+        operators.c.realm_id == LOCAL_DEMO_REALM_ID,
+    )
+
+
 def demo_credential_query():
     from sqlalchemy import select
 
@@ -87,4 +99,14 @@ def demo_credential_query():
         select(local_demo_credentials)
         .select_from(local_demo_credentials.join(operators).join(users))
         .where(*canonical_demo_conditions())
+    )
+
+
+def reviewer_credential_query(email: str):
+    from sqlalchemy import select
+
+    return (
+        select(local_demo_credentials)
+        .select_from(local_demo_credentials.join(operators).join(users))
+        .where(*reviewer_demo_conditions(), users.c.subject == email)
     )

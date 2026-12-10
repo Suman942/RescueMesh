@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.ingestion_keys = load_ingestion_keys(app.state.device_credentials)
     app.state.operator_oidc = OidcSettings.from_environment()
     app.state.local_demo_enabled = demo_enabled_from_environment()
+    app.state.demo_registration_enabled = os.environ.get("RESCUEMESH_DEMO_REGISTRATION_ENABLED") == "true"
     if app.state.local_demo_enabled:
         required_demo_password()
     engine = create_database_engine(database_url())
@@ -93,8 +94,10 @@ async def handle_device_auth_error(request: Request, error: DeviceAuthError) -> 
     response = error_response(error.status, error.code, error.message)
     if (
         error.status == 429
-        and error.code == "demo_login_throttled"
-        and request.url.path == "/auth/local/demo/login"
+        and (error.code, request.url.path) in {
+            ("demo_login_throttled", "/auth/local/demo/login"),
+            ("demo_registration_throttled", "/auth/local/demo/register"),
+        }
     ):
         response.headers["Retry-After"] = "60"
     return response

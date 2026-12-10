@@ -7,8 +7,8 @@ paths:
   /auth/local/demo/login:
     post:
       operationId: signInLocalDemo
-      summary: Sign in as the pre-provisioned synthetic demo viewer
-      description: Sets the operator session cookie. All responses use Cache-Control no-store. Auth status advertises demoConfigured only while the demo is enabled and its canonical seed is active.
+      summary: Sign in as a synthetic demo viewer
+      description: Sets the operator session cookie. All responses use Cache-Control no-store. Sign-in accepts the shared demo credential when enabled or an individual reviewer's credentials when registration is enabled.
       security: []
       parameters:
         - name: X-RescueMesh-Login
@@ -28,18 +28,47 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 254
-                  description: Accepts demo@rescuemesh.example or rescuemesh_demo.
+                  description: Accepts a registered reviewer email, demo@rescuemesh.example, or rescuemesh_demo.
                 password: {type: string, format: password, minLength: 1, maxLength: 256}
       responses:
         '204': {description: Demo session issued}
         '401': {description: Invalid demo credentials or demo disabled}
         '422': {description: Invalid request shape}
         '429': {description: Attempts or concurrent requests exceeded the login limit}
+  /auth/local/demo/register:
+    post:
+      operationId: registerLocalDemo
+      summary: Create a synthetic demo reviewer account and sign in
+      description: Available when reviewer registration is enabled. The server normalizes the email and assigns the demo viewer role. The email is unverified. Sets the operator session cookie. All responses use Cache-Control no-store.
+      security: []
+      parameters:
+        - name: X-RescueMesh-Login
+          in: header
+          required: true
+          schema: {type: string, enum: ['1']}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, minLength: 1, maxLength: 254}
+                password: {type: string, format: password, minLength: 12, maxLength: 128}
+      responses:
+        '204': {description: Reviewer account created and demo session issued}
+        '403': {description: Cross-origin registration is forbidden}
+        '404': {description: Reviewer registration is disabled}
+        '409': {description: Demo account already exists or email is reserved}
+        '422': {description: Invalid registration input}
+        '429': {description: Attempts or concurrent requests exceeded the registration limit}
   /v1/demo/incidents:
     get:
       operationId: listDemoIncidents
       summary: List synthetic SOS fixtures
-      description: Requires the demo session cookie. Its operator profile includes identity demo, displayName RescueMesh Demo, email demo@rescuemesh.example, and verified true. Responses use Cache-Control no-store.
+      description: Requires the demo session cookie. Demo operator profiles include identity demo, displayName RescueMesh Demo, email, and a verification state that is false for self-registered accounts. Responses use Cache-Control no-store.
       responses:
         '200':
           description: Synthetic SOS fixtures
@@ -105,6 +134,8 @@ paths:
                 properties:
                   configured: {type: boolean}
                   localConfigured: {type: boolean}
+                  demoConfigured: {type: boolean}
+                  demoRegistrationEnabled: {type: boolean}
   /auth/local/login:
     post:
       operationId: signInLocalAdmin

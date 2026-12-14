@@ -1,5 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from http.cookies import SimpleCookie
 import json
 import os
 from secrets import token_urlsafe
@@ -9,6 +11,7 @@ from alembic import command
 from alembic.config import Config
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import Request, Response
 from fastapi.testclient import TestClient
 import jwt
 from jwcrypto import jwk, jwe, jws
@@ -22,6 +25,8 @@ from rescuemesh.device_auth import API_AUDIENCE, CERT_AUDIENCE, PROOF_AUDIENCE
 from rescuemesh.device_credentials import digest, key_id, public_jwk
 from rescuemesh.main import app
 from rescuemesh.models import device_auth_challenges, devices, enrollment_invites
+from rescuemesh.operator_auth import SESSION_COOKIE, issue_session
+from rescuemesh.operator_models import LOCAL_ADMIN_ISSUER, operators, users
 from rescuemesh import sos
 from rescuemesh.sos_models import audit_logs, incidents, relay_records, status_history
 
@@ -446,3 +451,71 @@ def test_origin_status_requires_message_ownership(device_api):
     assert updated.json() == {
         "messageId": envelope["messageId"], "status": "acknowledged", "version": 2, "receipt": upload.json(),
     }
+
+
+def test_synced_sos_is_visible_to_admin_and_acknowledgement_reaches_origin(device_api):
+    device, db, _, _ = device_api
+    origin_key, origin, origin_headers = enrolled_device(device, db)
+    _, gateway, gateway_headers = enrolled_device(device, db, origin["realmId"])
+    envelope = sos_envelope(origin_key, origin)
+    realm = UUID(origin["realmId"])
+    user_id = uuid4()
+    with db.begin() as conn:
+        conn.execute(insert(users).values(id=user_id, issuer=LOCAL_ADMIN_ISSUER, subject=str(user_id)))
+        conn.execute(insert(operators).values(user_id=user_id, realm_id=realm, role="admin"))
+        session = Response()
+        issue_session(conn, Request({"type": "http", "headers": []}), session, user_id, datetime.now(UTC))
+    token = SimpleCookie(session.headers["set-cookie"])[SESSION_COOKIE].value
+    with closing(TestClient(app, base_url="https://app.example.test")) as admin:
+        admin.cookies.set(SESSION_COOKIE, token, domain="app.example.test", path="/")
+        empty = admin.get("/v1/incidents")
+        assert empty.status_code == 200
+        assert empty.json()["items"] == []
+        devices_response = admin.get("/v1/devices/overview")
+        assert devices_response.status_code == 200
+        before_sync = devices_response.json()
+        assert (before_sync["total"], before_sync["active"], before_sync["inactive"]) == (2, 2, 0)
+        assert all(item["lastSeenAt"] is None and item["lastSyncAt"] is None for item in before_sync["items"])
+
+        upload = device.post("/v1/sync", json={"items": [envelope]}, headers=gateway_headers)
+        assert upload.status_code == 200
+        receipt = upload.json()["results"][0]["receipt"]
+        listing = admin.get("/v1/incidents")
+        assert listing.status_code == 200
+        item, = listing.json()["items"]
+        assert item["messageId"] == envelope["messageId"]
+        assert item["status"] == "received"
+        assert item["priority"] == "urgent"
+        assert item["reportedHops"] == envelope["hopCount"]
+        assert item["location"]["latitude"] == 28.6
+        assert admin.get("/v1/incidents/summary").json()["received"] == 1
+
+        synced_devices = admin.get("/v1/devices/overview")
+        assert synced_devices.status_code == 200
+        overview = {item["id"]: item for item in synced_devices.json()["items"]}
+        assert overview[gateway["deviceId"]]["lastSeenAt"] is not None
+        assert overview[gateway["deviceId"]]["lastSyncAt"] is not None
+        assert overview[gateway["deviceId"]]["reportedHops"] == envelope["hopCount"]
+        assert overview[origin["deviceId"]]["lastSeenAt"] is None
+        assert overview[origin["deviceId"]]["lastSyncAt"] is None
+
+        detail_path = f"/v1/incidents/{item['id']}"
+        csrf = admin.get("/v1/operators/me").json()["csrfToken"]
+        update_response = admin.patch(
+            f"{detail_path}/status",
+            headers={"X-CSRF-Token": csrf},
+            json={"status": "acknowledged", "expectedVersion": item["version"]},
+        )
+        assert update_response.status_code == 200
+        assert admin.get(detail_path).json()["incident"]["status"] == "acknowledged"
+        assert admin.get("/v1/incidents/summary").json()["acknowledged"] == 1
+        origin_status = device.get(f"/v1/devices/me/sos/{envelope['messageId']}", headers=origin_headers)
+        assert origin_status.status_code == 200
+        assert origin_status.json() == {
+            "messageId": envelope["messageId"], "status": "acknowledged", "version": 2, "receipt": receipt,
+        }
+    with db.connect() as conn:
+        persisted = conn.execute(select(incidents.c.status, incidents.c.version).where(
+            incidents.c.message_id == UUID(envelope["messageId"]),
+        )).one()
+        assert persisted == ("acknowledged", 2)

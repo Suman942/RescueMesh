@@ -1,4 +1,4 @@
-import type { Incident } from './incidents'
+import type { Incident, IncidentFilters, StatusUpdate } from './incidents'
 
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -35,7 +35,30 @@ type WireIncident = Omit<Incident, 'note' | 'reportedHops' | 'location'> & {
 
 export type StatusEvent = { to: string; changedAt: string; version: number }
 export type IncidentDetail = { incident: Incident; history: StatusEvent[] }
-export type Summary = { total: number; received: number; acknowledged: number }
+export type Summary = {
+  total: number
+  received: number
+  acknowledged: number
+  inProgress: number
+  resolved: number
+  dismissed: number
+}
+
+export type DeviceOverview = {
+  total: number
+  active: number
+  inactive: number
+  items: {
+    id: string
+    enrolledAt: string
+    certificateExpiresAt: string
+    revokedAt: string | null
+    enrollmentStatus: 'active' | 'inactive'
+    lastSeenAt: string | null
+    lastSyncAt: string | null
+    reportedHops: number | null
+  }[]
+}
 
 export function label(value: string) {
   const words = value.replaceAll('_', ' ')
@@ -47,7 +70,6 @@ function displayIncident(incident: WireIncident): Incident {
     ...incident,
     category: label(incident.category),
     priority: label(incident.priority),
-    status: label(incident.status),
     note: incident.note ?? undefined,
     reportedHops: incident.reportedHops ?? undefined,
     location: incident.location ?? undefined,
@@ -106,18 +128,23 @@ export async function signOut(csrf: string) {
   await request('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': csrf } })
 }
 
-export async function incidentPage(status: string, cursor: string | null, signal: AbortSignal) {
+export async function incidentPage(filters: IncidentFilters, cursor: string | null, signal: AbortSignal) {
   const query = new URLSearchParams()
-  if (status) query.set('status', status)
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) query.set(key, value)
+  }
   if (cursor) query.set('cursor', cursor)
   const page = await get<{ items: WireIncident[]; nextCursor: string | null }>(`/v1/incidents?${query}`, signal)
-  return { items: page.items.map(displayIncident), nextCursor: page.nextCursor }
+  return { items: page.items.map(displayIncident), nextCursor: page.nextCursor ?? null }
 }
 
 export async function incidentSummary(signal: AbortSignal): Promise<Summary> {
   const { received, acknowledged, inProgress, resolved, dismissed } =
     await get<Record<'received' | 'acknowledged' | 'inProgress' | 'resolved' | 'dismissed', number>>('/v1/incidents/summary', signal)
-  return { total: received + acknowledged + inProgress + resolved + dismissed, received, acknowledged }
+  return {
+    total: received + acknowledged + inProgress + resolved + dismissed,
+    received, acknowledged, inProgress, resolved, dismissed,
+  }
 }
 
 export async function incidentDetail(id: string, signal: AbortSignal): Promise<IncidentDetail> {
@@ -127,11 +154,16 @@ export async function incidentDetail(id: string, signal: AbortSignal): Promise<I
   return { ...detail, incident: displayIncident(detail.incident) }
 }
 
-export async function acknowledgeIncident(incident: Incident, csrfToken: string): Promise<IncidentDetail> {
+export const deviceOverview = (signal: AbortSignal) => get<DeviceOverview>('/v1/devices/overview', signal)
+
+export async function updateIncidentStatus(
+  incident: Incident, status: StatusUpdate, csrfToken: string, signal: AbortSignal,
+): Promise<IncidentDetail> {
   const response = await request(`/v1/incidents/${encodeURIComponent(incident.id)}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-    body: JSON.stringify({ status: 'acknowledged', expectedVersion: incident.version }),
+    body: JSON.stringify({ status, expectedVersion: incident.version }),
+    signal,
   })
   const detail: { incident: WireIncident; history: StatusEvent[] } = await response.json()
   return { ...detail, incident: displayIncident(detail.incident) }

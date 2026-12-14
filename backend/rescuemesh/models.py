@@ -19,6 +19,13 @@ devices = Table(
     UniqueConstraint("realm_id", "key_id", name="uq_devices_realm_key"),
 )
 
+device_sync_activity = Table(
+    "device_sync_activity",
+    metadata,
+    Column("device_id", Uuid, ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True),
+    Column("last_sync_at", DateTime(timezone=True), nullable=False),
+)
+
 enrollment_invites = Table(
     "enrollment_invites",
     metadata,

@@ -333,6 +333,15 @@ def operator_session(session: AuthenticatedOperator) -> OperatorSession:
 CurrentOperator = Annotated[OperatorSession, Depends(operator_session)]
 
 
+def admin_operator(operator: CurrentOperator) -> OperatorSession:
+    if operator.role != "admin":
+        raise operator_forbidden()
+    return operator
+
+
+AdminOperator = Annotated[OperatorSession, Depends(admin_operator)]
+
+
 class OperatorProfile(BaseModel):
     userId: UUID
     realmId: UUID

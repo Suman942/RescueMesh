@@ -19,7 +19,7 @@ from sqlalchemy.exc import OperationalError, TimeoutError as DatabaseTimeout
 
 from rescuemesh.device_auth import API_AUDIENCE, Credentials, Database, DeviceAuthError, Input
 from rescuemesh.device_credentials import DeviceCredentials, key_id, private_key, public_jwk
-from rescuemesh.models import devices
+from rescuemesh.models import device_sync_activity, devices
 from rescuemesh.sos_models import audit_logs, incidents, relay_records, status_history
 
 
@@ -335,10 +335,21 @@ def sync_pending(batch: Batch, gateway: Gateway, config: Credentials, keys: Keys
         verify_gateway(row, gateway, datetime.now(UTC))
 
     results = []
+    sync_recorded = False
     for envelope in batch.items:
         try:
             with db.begin() as conn:
                 result = ingest(conn, envelope, gateway, config, keys)
+                if not sync_recorded:
+                    activity = pg_insert(device_sync_activity).values(
+                        device_id=gateway[0], last_sync_at=datetime.now(UTC),
+                    )
+                    conn.execute(activity.on_conflict_do_update(
+                        index_elements=[device_sync_activity.c.device_id],
+                        set_={"last_sync_at": activity.excluded.last_sync_at},
+                        where=device_sync_activity.c.last_sync_at < activity.excluded.last_sync_at,
+                    ))
+            sync_recorded = True
         except DeviceAuthError as error:
             if error.status == 401:
                 raise

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import func, select, text
@@ -29,17 +30,18 @@ INCIDENT_ID = UUID("00000000-0000-4000-8000-000000000001")
 
 
 @pytest.fixture
-def demo_db(monkeypatch):
+def demo_database(monkeypatch):
     test_url = os.environ.get("RESCUEMESH_TEST_DATABASE_URL")
     if not test_url:
         pytest.skip("Set RESCUEMESH_TEST_DATABASE_URL to a disposable PostgreSQL database.")
     monkeypatch.setenv("RESCUEMESH_DATABASE_URL", test_url)
     monkeypatch.setenv("RESCUEMESH_DEMO_ENABLED", "false")
     monkeypatch.setenv("RESCUEMESH_DEMO_PASSWORD", PASSWORD)
-    command.upgrade(Config("alembic.ini"), "head")
+    config = Config("alembic.ini")
+    command.upgrade(config, "head")
     engine = create_database_engine(database_url())
     try:
-        yield engine
+        yield engine, config
     finally:
         engine.dispose()
 
@@ -105,9 +107,11 @@ def demo_items(client, resource):
     return payload["items"]
 
 
-def test_demo_seed_and_independent_read_only_sessions(demo_db, monkeypatch):
+def test_demo_seed_and_independent_read_only_sessions(demo_database, monkeypatch):
+    demo_db, config = demo_database
+    head = ScriptDirectory.from_config(config).get_current_head()
     with demo_db.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == head
 
     before = table_counts(demo_db)
     provision_demo(expect_success=False)

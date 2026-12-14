@@ -383,6 +383,42 @@ paths:
                 type: integer
                 minimum: 1
               description: Seconds before retry
+  /v1/devices/overview:
+    get:
+      operationId: getDeviceOverview
+      summary: Read enrolled-device counts and recent activity for the administrator's realm
+      description: Requires a production administrator session. Counts include all enrolled devices in the realm. Items are limited to the newest 100 enrollments. Active means an unrevoked, unexpired enrollment. Relay activity comes from the latest gateway report. Sync time is recorded from an accepted or deduplicated item in an authenticated sync batch. Missing telemetry is null. Responses are private and use Cache-Control no-store.
+      security:
+        - operatorSession: []
+      responses:
+        '200':
+          description: Device enrollment and measured activity overview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, active, inactive, items]
+                properties:
+                  total: {type: integer, minimum: 0}
+                  active: {type: integer, minimum: 0}
+                  inactive: {type: integer, minimum: 0}
+                  items:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, enrolledAt, certificateExpiresAt, revokedAt, enrollmentStatus, lastSeenAt, lastSyncAt, reportedHops]
+                      properties:
+                        id: {type: string, format: uuid}
+                        enrolledAt: {type: string, format: date-time}
+                        certificateExpiresAt: {type: string, format: date-time}
+                        revokedAt: {type: string, format: date-time, nullable: true}
+                        enrollmentStatus: {type: string, enum: [active, inactive]}
+                        lastSeenAt: {type: string, format: date-time, nullable: true}
+                        lastSyncAt: {type: string, format: date-time, nullable: true}
+                        reportedHops: {type: integer, minimum: 0, maximum: 8, nullable: true}
+        '401': {description: Missing or invalid administrator session}
+        '403': {description: Production administrator role required}
   /v1/devices:
     post:
       operationId: enrollDevice
@@ -802,7 +838,8 @@ paths:
   /v1/incidents/summary:
     get:
       operationId: getIncidentSummary
-      summary: Count incidents in the current operator realm
+      summary: Count incidents in the current administrator realm
+      description: Requires a production administrator session.
       security:
         - operatorSession: []
       parameters:
@@ -938,6 +975,7 @@ paths:
     get:
       operationId: listIncidents
       summary: List incidents in descending received-time and ID order
+      description: Requires a production administrator session. On deployments without OIDC, pagination cursors are bound to the authenticated session.
       security:
         - operatorSession: []
       parameters:
@@ -1085,7 +1123,8 @@ paths:
   /v1/incidents/{incidentId}:
     get:
       operationId: getIncident
-      summary: Read an incident and status history within the operator realm
+      summary: Read an incident and status history within the administrator realm
+      description: Requires a production administrator session.
       security:
         - operatorSession: []
       parameters:
@@ -1160,6 +1199,7 @@ paths:
     patch:
       operationId: updateIncidentStatus
       summary: Apply a permitted transition if expectedVersion matches
+      description: Requires a production administrator session and matching CSRF token.
       security:
         - operatorSession: []
       parameters:

@@ -106,7 +106,7 @@ def test_reviewer_registration_persists_independent_read_only_accounts(reviewer_
             assert second.get(path).json() == response.json()
 
         incident_path = f"/v1/incidents/{SYNTHETIC_INCIDENT_ID}"
-        for path in ("/v1/incidents", "/v1/incidents/summary", incident_path):
+        for path in ("/v1/devices/overview", "/v1/incidents", "/v1/incidents/summary", incident_path):
             assert first.get(path).status_code == 403
         status_change = first.patch(
             f"{incident_path}/status",

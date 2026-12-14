@@ -8,14 +8,14 @@ import math
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Header, Query, Response
+from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import Connection, RowMapping, func, insert, select, tuple_, update
 
 from rescuemesh.device_auth import Database, DeviceAuthError, Input
 from rescuemesh.device_credentials import base64url
-from rescuemesh.operator_auth import CurrentOperator, Oidc
+from rescuemesh.operator_auth import AdminOperator, SESSION_COOKIE
 from rescuemesh.models import devices
 from rescuemesh.sos import Gateway, Location, Receipt, verify_gateway
 from rescuemesh.sos_models import audit_logs, incidents, relay_records, status_history
@@ -192,7 +192,7 @@ def incident_response(row: RowMapping) -> Incident:
 def conditional_response(model: BaseModel, scope: dict, if_none_match: str | None) -> Response:
     data = model.model_dump(mode="json", by_alias=True, exclude_none=True)
     tag = '"' + sha256(json_bytes([scope, data])).hexdigest() + '"'
-    headers = {"ETag": tag, "Cache-Control": "private, no-cache", "Vary": "Cookie"}
+    headers = {"ETag": tag, "Cache-Control": "private, no-store", "Vary": "Cookie"}
     if if_none_match is not None and (
         if_none_match.strip() == "*"
         or any(part.strip().removeprefix("W/") == tag for part in if_none_match.split(","))
@@ -206,13 +206,15 @@ IfNoneMatch = Annotated[str | None, Header(alias="If-None-Match", max_length=256
 
 @router.get("/incidents", operation_id="listIncidents", response_model=IncidentPage, responses=CONDITIONAL_RESPONSES)
 def list_incidents(
-    filters: Annotated[ListFilters, Query()], operator: CurrentOperator, db: Database, oidc: Oidc,
+    filters: Annotated[ListFilters, Query()], operator: AdminOperator, db: Database, request: Request,
     if_none_match: IfNoneMatch = None,
 ) -> Response:
     conditions, scope = filter_conditions(operator.realm_id, filters)
     scope_id = sha256(json_bytes(scope)).hexdigest()
+    oidc = request.app.state.operator_oidc
+    cursor_secret = oidc.client_secret if oidc is not None else request.cookies[SESSION_COOKIE]
     if filters.cursor is not None:
-        boundary = decode_cursor(filters.cursor, scope_id, oidc.client_secret)
+        boundary = decode_cursor(filters.cursor, scope_id, cursor_secret)
         conditions.append(tuple_(incidents.c.received_at, incidents.c.id) < boundary)
 
     query = incident_query().where(*conditions).order_by(
@@ -223,7 +225,7 @@ def list_incidents(
     next_cursor = None
     if len(rows) > filters.limit:
         rows = rows[:filters.limit]
-        next_cursor = encode_cursor(rows[-1], scope_id, oidc.client_secret)
+        next_cursor = encode_cursor(rows[-1], scope_id, cursor_secret)
     return conditional_response(
         IncidentPage(items=[incident_response(row) for row in rows], nextCursor=next_cursor),
         {"resource": "list", **scope, "limit": filters.limit, "cursor": filters.cursor},
@@ -233,7 +235,7 @@ def list_incidents(
 
 @router.get("/incidents/summary", operation_id="getIncidentSummary", response_model=Summary, responses=CONDITIONAL_RESPONSES)
 def incident_summary(
-    filters: Annotated[IncidentFilters, Query()], operator: CurrentOperator, db: Database,
+    filters: Annotated[IncidentFilters, Query()], operator: AdminOperator, db: Database,
     if_none_match: IfNoneMatch = None,
 ) -> Response:
     conditions, scope = filter_conditions(operator.realm_id, filters)
@@ -267,8 +269,8 @@ def read_incident_detail(conn: Connection, incident_id: UUID, realm_id: UUID) ->
 
 
 @router.get("/incidents/{incidentId}", operation_id="getIncident", response_model_exclude_none=True)
-def incident_detail(incidentId: UUID, operator: CurrentOperator, db: Database, response: Response) -> IncidentDetail:
-    response.headers["Cache-Control"] = "no-store"
+def incident_detail(incidentId: UUID, operator: AdminOperator, db: Database, response: Response) -> IncidentDetail:
+    response.headers["Cache-Control"] = "private, no-store"
     with db.connect() as conn:
         return read_incident_detail(conn, incidentId, operator.realm_id)
 
@@ -277,11 +279,11 @@ def incident_detail(incidentId: UUID, operator: CurrentOperator, db: Database, r
     "/incidents/{incidentId}/status", operation_id="updateIncidentStatus", response_model_exclude_none=True,
 )
 def update_incident_status(
-    incidentId: UUID, body: StatusWrite, operator: CurrentOperator, db: Database, response: Response,
+    incidentId: UUID, body: StatusWrite, operator: AdminOperator, db: Database, response: Response,
     csrf: Annotated[str | None, Header(alias="X-CSRF-Token")] = None,
 ) -> IncidentDetail:
     operator.require_write(csrf)
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "private, no-store"
     scope = (incidents.c.id == incidentId, incidents.c.realm_id == operator.realm_id)
     with db.begin() as conn:
         incident = conn.execute(

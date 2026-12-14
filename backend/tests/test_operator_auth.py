@@ -121,7 +121,19 @@ def test_local_admin_must_replace_temporary_password_before_receiving_session(op
         profile = client.get("/v1/operators/me").json()
         assert profile["realmId"] == str(realm)
         assert profile["role"] == "admin"
-        assert client.get("/v1/incidents").status_code == 200
+        expected = seed_incidents(db, realm, datetime.now(UTC), records=[
+            ("medical", "urgent", "received", None),
+            ("medical", "urgent", "received", None),
+        ])
+        first = client.get("/v1/incidents", params={"limit": 1})
+        assert first.status_code == 200
+        first_page = first.json()
+        second = client.get("/v1/incidents", params={"limit": 1, "cursor": first_page["nextCursor"]})
+        assert second.status_code == 200
+        assert [first_page["items"][0]["id"], second.json()["items"][0]["id"]] == sorted(
+            expected, reverse=True,
+        )
+        assert "nextCursor" not in second.json()
         assert client.post("/auth/logout", headers={"X-CSRF-Token": profile["csrfToken"]}).status_code == 204
         monkeypatch.setenv("RESCUEMESH_LOCAL_ADMIN_SETUP_PASSWORD", "different-fixture-setup-password")
         bootstrap_from_environment()
@@ -309,7 +321,7 @@ def seed_incidents(db, realm, timestamp, *, records):
 
 def test_incident_reads_filter_and_revalidate_in_current_realm(operator_api):
     client, db, settings, codes = operator_api
-    _, realm, subject = provision(db, settings["ISSUER"], role="viewer")
+    _, realm, subject = provision(db, settings["ISSUER"], role="admin")
     _, other_realm, _ = provision(db, settings["ISSUER"])
     now = datetime.now(UTC)
     medical, supplies, missing_location = seed_incidents(db, realm, now, records=[
@@ -363,7 +375,7 @@ def test_incident_reads_filter_and_revalidate_in_current_realm(operator_api):
         assert unchanged.status_code == 304
         assert unchanged.content == b""
         assert unchanged.headers["ETag"] == etag
-        assert unchanged.headers["Cache-Control"] == "private, no-cache"
+        assert unchanged.headers["Cache-Control"] == "private, no-store"
         assert unchanged.headers["Vary"] == "Cookie"
     seed_incidents(db, realm, now, records=[("medical", "urgent", "received", (28.6, 77.2))])
     changed = client.get("/v1/incidents", params=filters, headers={"If-None-Match": scoped.headers["ETag"]})
@@ -374,8 +386,8 @@ def test_incident_reads_filter_and_revalidate_in_current_realm(operator_api):
 
 def test_incident_cursor_is_stable_and_bound_to_filters_and_realm(operator_api):
     client, db, settings, codes = operator_api
-    _, realm, subject = provision(db, settings["ISSUER"])
-    _, other_realm, other_subject = provision(db, settings["ISSUER"])
+    _, realm, subject = provision(db, settings["ISSUER"], role="admin")
+    _, other_realm, other_subject = provision(db, settings["ISSUER"], role="admin")
     now = datetime.now(UTC)
     expected = seed_incidents(db, realm, now, records=[
         ("medical", "urgent", "received", None),
@@ -409,7 +421,7 @@ def test_incident_cursor_is_stable_and_bound_to_filters_and_realm(operator_api):
 
 def test_operator_status_updates_are_scoped_versioned_and_audited(operator_api):
     client, db, settings, codes = operator_api
-    user_id, realm, subject = provision(db, settings["ISSUER"])
+    user_id, realm, subject = provision(db, settings["ISSUER"], role="admin")
     _, other_realm, _ = provision(db, settings["ISSUER"])
     now = datetime.now(UTC)
     incident_id, = seed_incidents(db, realm, now, records=[("medical", "urgent", "received", None)])
@@ -459,3 +471,68 @@ def test_operator_status_updates_are_scoped_versioned_and_audited(operator_api):
     resolved = client.patch(path, json={"status": "resolved", "expectedVersion": 3}, headers=headers)
     assert resolved.json()["incident"]["status"] == "resolved"
     assert client.patch(path, json={"status": "dismissed", "expectedVersion": 4}, headers=headers).status_code == 422
+
+
+@pytest.mark.parametrize("role", ["operator", "viewer"])
+def test_non_admin_cannot_access_production_dashboard(operator_api, role):
+    client, db, settings, codes = operator_api
+    _, realm, subject = provision(db, settings["ISSUER"], role=role)
+    incident_id, = seed_incidents(db, realm, datetime.now(UTC), records=[
+        ("medical", "urgent", "received", None),
+    ])
+    paths = ("/v1/devices/overview", "/v1/incidents", "/v1/incidents/summary", f"/v1/incidents/{incident_id}")
+    for path in paths:
+        assert client.get(path).status_code == 401
+
+    params = login_request(client, settings, codes, subject)
+    assert client.get("/auth/callback", params=params).status_code == 302
+    profile = client.get("/v1/operators/me").json()
+    assert profile["role"] == role
+    for path in paths:
+        assert client.get(path).status_code == 403
+    response = client.patch(
+        f"/v1/incidents/{incident_id}/status",
+        headers={"X-CSRF-Token": profile["csrfToken"]},
+        json={"status": "acknowledged", "expectedVersion": 1},
+    )
+    assert response.status_code == 403
+
+
+def test_device_overview_counts_full_admin_realm_and_bounds_items(operator_api):
+    client, db, settings, codes = operator_api
+    _, realm, subject = provision(db, settings["ISSUER"], role="admin")
+    _, other_realm, _ = provision(db, settings["ISSUER"], role="admin")
+    now = datetime.now(UTC)
+    rows = [
+        {
+            "id": uuid4(),
+            "realm_id": realm,
+            "key_id": uuid4().hex,
+            "public_key": "fixture",
+            "enrolled_at": now - timedelta(minutes=index + 1),
+            "cert_expires_at": now + timedelta(days=1),
+            "revoked_at": None,
+        }
+        for index in range(102)
+    ]
+    rows[0]["cert_expires_at"] = now - timedelta(seconds=1)
+    rows[1]["revoked_at"] = now - timedelta(seconds=1)
+    foreign = {**rows[2], "id": uuid4(), "realm_id": other_realm}
+    with db.begin() as conn:
+        conn.execute(insert(devices), [*rows, foreign])
+
+    params = login_request(client, settings, codes, subject)
+    assert client.get("/auth/callback", params=params).status_code == 302
+    overview = client.get("/v1/devices/overview")
+    assert overview.status_code == 200
+    assert overview.headers["Cache-Control"] == "private, no-store"
+    data = overview.json()
+    assert (data["total"], data["active"], data["inactive"]) == (102, 100, 2)
+    items = data["items"]
+    assert [item["id"] for item in items] == [str(row["id"]) for row in rows[:100]]
+    assert [item["enrollmentStatus"] for item in items[:3]] == ["inactive", "inactive", "active"]
+    assert all(
+        item[field] is None
+        for item in items
+        for field in ("lastSeenAt", "lastSyncAt", "reportedHops")
+    )

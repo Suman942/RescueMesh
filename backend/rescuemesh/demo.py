@@ -10,19 +10,20 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-from sqlalchemy import insert
+from sqlalchemy import Connection, insert, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 
 from rescuemesh.device_auth import Database, DeviceAuthError
+from rescuemesh.device_credentials import digest
 from rescuemesh.local_admin import password_fields, password_hash
 from rescuemesh.operator_auth import (
-    AuthenticatedOperator, OperatorSession, demo_enabled, demo_registration_enabled,
+    AuthenticatedOperator, OperatorSession, SESSION_COOKIE, demo_enabled, demo_registration_enabled,
     issue_session, operator_forbidden,
 )
 from rescuemesh.operator_models import (
     LOCAL_ADMIN_EMAIL, LOCAL_DEMO_ALIAS, LOCAL_DEMO_EMAIL, LOCAL_DEMO_REALM_ID,
     LOCAL_DEMO_REVIEWER_ISSUER, demo_credential_query, local_demo_credentials,
-    operators, reviewer_credential_query, users,
+    operator_sessions, operators, reviewer_credential_query, reviewer_demo_simulations, users,
 )
 
 
@@ -177,14 +178,44 @@ def demo_session(session: AuthenticatedOperator) -> OperatorSession:
 DemoSession = Annotated[OperatorSession, Depends(demo_session)]
 
 
+def reviewer_session(session: DemoSession) -> OperatorSession:
+    if session.demo_verified:
+        raise operator_forbidden()
+    return session
+
+
+ReviewerSession = Annotated[OperatorSession, Depends(reviewer_session)]
+DemoStatus = Literal["received", "acknowledged", "resolved"]
+NEXT_DEMO_STATUS = {"received": "acknowledged", "acknowledged": "resolved"}
+# Each reset reserves a fresh version window for the two possible transitions.
+DEMO_VERSION_WINDOW = len(NEXT_DEMO_STATUS) + 1
+
+
+class DemoStatusEvent(BaseModel):
+    status: DemoStatus
+    changedAt: datetime
+    version: int
+
+
 class DemoIncident(BaseModel):
     id: str
     category: str
     priority: str
-    status: str
+    status: DemoStatus
     note: str
     receivedAt: datetime
     originDeviceId: str
+    version: int = 1
+    acknowledgedAt: datetime | None = None
+    resolvedAt: datetime | None = None
+    history: tuple[DemoStatusEvent, ...] = ()
+
+
+class DemoStatusWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["acknowledged", "resolved"]
+    expectedVersion: Annotated[int, Field(strict=True, ge=1, le=9_007_199_254_740_991)]
 
 
 class DemoDevice(BaseModel):
@@ -219,10 +250,102 @@ _INCIDENTS = (
 )
 
 
+def read_simulation(
+    conn: Connection, token_hash: str, session: OperatorSession, *, read_only: bool = False,
+) -> tuple[int, dict]:
+    current_session = conn.execute(select(
+        operator_sessions.c.user_id, operator_sessions.c.revoked_at, operator_sessions.c.expires_at,
+    ).where(
+        operator_sessions.c.token_hash == token_hash,
+    ).with_for_update(read=read_only)).mappings().one_or_none()
+    if (
+        current_session is None or current_session["user_id"] != session.user_id
+        or current_session["revoked_at"] is not None or current_session["expires_at"] <= datetime.now(UTC)
+    ):
+        raise DeviceAuthError(401, "invalid_operator_session", "A valid operator session is required.")
+    row = conn.execute(select(
+        reviewer_demo_simulations.c.base_version, reviewer_demo_simulations.c.overlays,
+    ).where(
+        reviewer_demo_simulations.c.session_token_hash == token_hash,
+    )).mappings().one_or_none()
+    return (1, {}) if row is None else (row["base_version"], row["overlays"])
+
+
+def write_simulation(conn: Connection, token_hash: str, base_version: int, overlays: dict) -> None:
+    statement = postgres_insert(reviewer_demo_simulations).values(
+        session_token_hash=token_hash, base_version=base_version, overlays=overlays,
+    )
+    conn.execute(statement.on_conflict_do_update(
+        index_elements=[reviewer_demo_simulations.c.session_token_hash],
+        set_={"base_version": statement.excluded.base_version, "overlays": statement.excluded.overlays},
+    ))
+
+
+def project_incident(fixture: DemoIncident, base_version: int, overlays: dict) -> DemoIncident:
+    baseline = DemoStatusEvent(status=fixture.status, changedAt=fixture.receivedAt, version=base_version)
+    events = tuple(DemoStatusEvent.model_validate(event) for event in overlays.get(fixture.id, ()))
+    latest = events[-1] if events else baseline
+    timestamps = {event.status: event.changedAt for event in events}
+    return fixture.model_copy(update={
+        "status": latest.status, "version": latest.version, "history": (baseline, *events),
+        "acknowledgedAt": timestamps.get("acknowledged"), "resolvedAt": timestamps.get("resolved"),
+    })
+
+
+def project_incidents(base_version: int, overlays: dict) -> DemoIncidents:
+    return DemoIncidents(items=tuple(project_incident(item, base_version, overlays) for item in _INCIDENTS))
+
+
 @router.get("/v1/demo/incidents", operation_id="listDemoIncidents")
-def demo_incidents(response: Response, session: DemoSession) -> DemoIncidents:
+def demo_incidents(request: Request, response: Response, session: DemoSession, db: Database) -> DemoIncidents:
     response.headers["Cache-Control"] = "no-store"
-    return DemoIncidents(items=_INCIDENTS)
+    if session.demo_verified:
+        return project_incidents(1, {})
+    token_hash = digest(request.cookies[SESSION_COOKIE])
+    with db.begin() as conn:
+        base_version, overlays = read_simulation(conn, token_hash, session, read_only=True)
+    return project_incidents(base_version, overlays)
+
+
+CsrfHeader = Annotated[str | None, Header(alias="X-CSRF-Token")]
+
+
+@router.patch("/v1/demo/incidents/{incidentId}/status", operation_id="updateDemoIncidentStatus")
+def update_demo_incident_status(
+    incidentId: str, body: DemoStatusWrite, request: Request, response: Response,
+    session: ReviewerSession, db: Database, csrf: CsrfHeader = None,
+) -> DemoIncident:
+    session.require_csrf(csrf)
+    response.headers["Cache-Control"] = "no-store"
+    fixture = next((item for item in _INCIDENTS if item.id == incidentId), None)
+    if fixture is None:
+        raise DeviceAuthError(404, "demo_incident_not_found", "Simulated SOS request not found.")
+    token_hash = digest(request.cookies[SESSION_COOKIE])
+    with db.begin() as conn:
+        base_version, overlays = read_simulation(conn, token_hash, session)
+        current = project_incident(fixture, base_version, overlays)
+        if current.version != body.expectedVersion:
+            raise DeviceAuthError(409, "stale_demo_incident_version", "Refresh the simulated SOS before updating it.")
+        if NEXT_DEMO_STATUS.get(current.status) != body.status:
+            raise DeviceAuthError(422, "invalid_demo_status_transition", "This simulated status change is not allowed.")
+        event = DemoStatusEvent(status=body.status, changedAt=datetime.now(UTC), version=current.version + 1)
+        overlays.setdefault(incidentId, []).append(event.model_dump(mode="json"))
+        write_simulation(conn, token_hash, base_version, overlays)
+    return project_incident(fixture, base_version, overlays)
+
+
+@router.post("/v1/demo/reset", operation_id="resetDemoSimulation")
+def reset_demo_simulation(
+    request: Request, response: Response, session: ReviewerSession, db: Database, csrf: CsrfHeader = None,
+) -> DemoIncidents:
+    session.require_csrf(csrf)
+    response.headers["Cache-Control"] = "no-store"
+    token_hash = digest(request.cookies[SESSION_COOKIE])
+    with db.begin() as conn:
+        base_version, _ = read_simulation(conn, token_hash, session)
+        base_version += DEMO_VERSION_WINDOW
+        write_simulation(conn, token_hash, base_version, {})
+    return project_incidents(base_version, {})
 
 
 @router.get("/v1/demo/devices", operation_id="listDemoDevices")

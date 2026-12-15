@@ -68,31 +68,78 @@ paths:
     get:
       operationId: listDemoIncidents
       summary: List synthetic SOS fixtures
-      description: Requires the demo session cookie. Demo operator profiles include identity demo, displayName RescueMesh Demo, email, and a verification state that is false for self-registered accounts. Responses use Cache-Control no-store.
+      description: Requires the demo session cookie. Reviewers see their current session's simulation. The shared demo account can read the original fixtures. Responses use Cache-Control no-store.
+      security:
+        - operatorSession: []
       responses:
         '200':
           description: Synthetic SOS fixtures
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, category, priority, status, note, receivedAt, originDeviceId]
-                      properties:
-                        id: {type: string}
-                        category: {type: string}
-                        priority: {type: string}
-                        status: {type: string}
-                        note: {type: string}
-                        receivedAt: {type: string, format: date-time}
-                        originDeviceId: {type: string}
+                $ref: '#/components/schemas/DemoIncidents'
         '401': {description: Invalid operator session}
         '403': {description: Demo session required}
+  /v1/demo/incidents/{incidentId}/status:
+    patch:
+      operationId: updateDemoIncidentStatus
+      summary: Acknowledge or resolve a synthetic SOS in the current reviewer session
+      description: Applies one simulated transition. A repeated request with a stale version returns 409 and does not duplicate the event.
+      security:
+        - operatorSession: []
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema: {type: string}
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: {type: string, minLength: 64, maxLength: 64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, expectedVersion]
+              properties:
+                status: {type: string, enum: [acknowledged, resolved]}
+                expectedVersion: {type: integer, minimum: 1, maximum: 9007199254740991}
+      responses:
+        '200':
+          description: Updated synthetic SOS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoIncident'
+        '401': {description: Invalid operator session}
+        '403': {description: Reviewer session and valid CSRF token required}
+        '404': {description: Unknown synthetic SOS identifier}
+        '409': {description: Stale simulation version}
+        '422': {description: Invalid request or prohibited transition}
+  /v1/demo/reset:
+    post:
+      operationId: resetDemoSimulation
+      summary: Restore fixtures for the current reviewer session
+      description: Clears the reviewer's simulated actions and advances the versions so earlier status requests are rejected.
+      security:
+        - operatorSession: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: {type: string, minLength: 64, maxLength: 64}
+      responses:
+        '200':
+          description: Restored synthetic SOS fixtures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoIncidents'
+        '401': {description: Invalid operator session}
+        '403': {description: Reviewer session and valid CSRF token required}
   /v1/demo/devices:
     get:
       operationId: listDemoDevices
@@ -1334,6 +1381,37 @@ components:
       in: cookie
       name: rescuemesh_session
   schemas:
+    DemoIncidents:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemoIncident'
+    DemoIncident:
+      type: object
+      required: [id, category, priority, status, note, receivedAt, originDeviceId, version, acknowledgedAt, resolvedAt, history]
+      properties:
+        id: {type: string}
+        category: {type: string}
+        priority: {type: string}
+        status: {type: string, enum: [received, acknowledged, resolved]}
+        note: {type: string}
+        receivedAt: {type: string, format: date-time}
+        originDeviceId: {type: string}
+        version: {type: integer, minimum: 1}
+        acknowledgedAt: {type: string, format: date-time, nullable: true}
+        resolvedAt: {type: string, format: date-time, nullable: true}
+        history:
+          type: array
+          items:
+            type: object
+            required: [status, changedAt, version]
+            properties:
+              status: {type: string, enum: [received, acknowledged, resolved]}
+              changedAt: {type: string, format: date-time}
+              version: {type: integer, minimum: 1}
     Error:
       type: object
       additionalProperties: false

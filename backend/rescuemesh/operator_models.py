@@ -1,6 +1,7 @@
 from sqlalchemy import (
-    CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, UniqueConstraint, Uuid,
+    BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, UniqueConstraint, Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 from uuid import UUID
 
@@ -42,6 +43,15 @@ operator_sessions = Table(
     Column("csrf_token_hash", String(64), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=False, index=True),
     Column("revoked_at", DateTime(timezone=True)),
+)
+
+reviewer_demo_simulations = Table(
+    "reviewer_demo_simulations", metadata,
+    Column("session_token_hash", String(64), ForeignKey("operator_sessions.token_hash", ondelete="CASCADE"),
+           primary_key=True),
+    Column("base_version", BigInteger, nullable=False),
+    Column("overlays", JSONB, nullable=False),
+    CheckConstraint("base_version >= 1", name="ck_reviewer_demo_base_version"),
 )
 
 login_states = Table(

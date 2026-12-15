@@ -22,7 +22,8 @@ from rescuemesh.device_credentials import base64url, digest
 from rescuemesh.operator_models import (
     LOCAL_ADMIN_ISSUER, LOCAL_DEMO_ISSUER, LOCAL_DEMO_ISSUERS, LOCAL_DEMO_NAME,
     canonical_demo_conditions, demo_credential_query, local_admin_credentials,
-    local_demo_credentials, login_states, operator_sessions, operators, reviewer_demo_conditions, users,
+    local_demo_credentials, login_states, operator_sessions, operators, reviewer_demo_conditions,
+    reviewer_demo_simulations, users,
 )
 
 
@@ -170,13 +171,21 @@ def set_cookie(response: Response, name: str, value: str, lifetime: int) -> None
     )
 
 
+def revoke_session(conn: Connection, token_hash: str, now: datetime) -> None:
+    conn.execute(update(operator_sessions).where(
+        operator_sessions.c.token_hash == token_hash,
+        operator_sessions.c.revoked_at.is_(None),
+    ).values(revoked_at=now))
+    conn.execute(delete(reviewer_demo_simulations).where(
+        reviewer_demo_simulations.c.session_token_hash == token_hash,
+    ))
+
+
 def issue_session(conn: Connection, request: Request, response: Response, user_id: UUID, now: datetime) -> None:
     session_token = token_urlsafe(32)
     current = request.cookies.get(SESSION_COOKIE)
     if valid_opaque_token(current):
-        conn.execute(update(operator_sessions).where(
-            operator_sessions.c.token_hash == digest(current),
-        ).values(revoked_at=now))
+        revoke_session(conn, digest(current), now)
     conn.execute(insert(operator_sessions).values(
         token_hash=digest(session_token), user_id=user_id, csrf_token_hash=digest(csrf_token(session_token)),
         expires_at=now + timedelta(seconds=SESSION_LIFETIME),
@@ -380,10 +389,7 @@ def end_operator_session(
     session.require_csrf(csrf)
     token = request.cookies[SESSION_COOKIE]
     with db.begin() as conn:
-        conn.execute(update(operator_sessions).where(
-            operator_sessions.c.token_hash == digest(token),
-            operator_sessions.c.revoked_at.is_(None),
-        ).values(revoked_at=datetime.now(UTC)))
+        revoke_session(conn, digest(token), datetime.now(UTC))
     response = Response(status_code=204, headers={"Cache-Control": "no-store"})
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     return response

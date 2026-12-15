@@ -433,6 +433,9 @@ def test_operator_status_updates_are_scoped_versioned_and_audited(operator_api):
     assert client.get("/auth/callback", params=params).status_code == 302
     csrf = client.get("/v1/operators/me").json()["csrfToken"]
     headers = {"X-CSRF-Token": csrf}
+    assert client.get("/v1/demo/incidents").status_code == 403
+    assert client.patch("/v1/demo/incidents/demo-sos-1/status", json=ack, headers=headers).status_code == 403
+    assert client.post("/v1/demo/reset", headers=headers).status_code == 403
     assert client.patch(path, json=ack).status_code == 403
     assert client.patch(path, json=ack, headers={"X-CSRF-Token": "a" * 64}).status_code == 403
     assert client.patch(f"/v1/incidents/{foreign_id}/status", json=ack, headers=headers).status_code == 404

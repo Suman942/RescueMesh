@@ -172,7 +172,8 @@ function LiveApp() {
     }>
       {logoutFailed && <p role="alert">Could not sign out. Try again.</p>}
       {session.identity === 'demo' ? (
-        <DemoWorkspace expire={expire} />
+        <DemoWorkspace key={session.csrfToken} reviewer={session.verified === false}
+          csrfToken={session.csrfToken} expire={expire} />
       ) : session.role === 'admin' ? (
         <ProductionDashboard key={session.csrfToken} session={session} expire={expire} />
       ) : <p role="status">Administrator access is required to view production data.</p>}

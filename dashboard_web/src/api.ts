@@ -1,4 +1,4 @@
-import type { Incident, IncidentFilters, StatusUpdate } from './incidents'
+import type { Incident, IncidentFilters, IncidentStatus, StatusUpdate } from './incidents'
 
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -16,11 +16,18 @@ export type Session = {
   verified?: boolean
 }
 
+export type DemoStatus = Extract<IncidentStatus, 'received' | 'acknowledged' | 'resolved'>
+export type DemoStatusUpdate = Exclude<DemoStatus, 'received'>
+
 export type DemoIncident = {
   id: string
   category: string
   priority: string
-  status: string
+  status: DemoStatus
+  version?: number
+  acknowledgedAt?: string | null
+  resolvedAt?: string | null
+  history?: { status: DemoStatus; changedAt: string; version: number }[]
   note: string | null
   receivedAt: string
   originDeviceId: string
@@ -123,6 +130,27 @@ export const demoIncidents = (signal: AbortSignal) =>
   get<{ items: DemoIncident[] }>('/v1/demo/incidents', signal)
 export const demoDevices = (signal: AbortSignal) =>
   get<{ items: DemoDevice[] }>('/v1/demo/devices', signal)
+
+export async function updateDemoStatus(
+  id: string, status: DemoStatusUpdate, expectedVersion: number, csrfToken: string, signal: AbortSignal,
+): Promise<DemoIncident> {
+  const response = await request('/v1/demo/incidents/' + encodeURIComponent(id) + '/status', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ status, expectedVersion }),
+    signal,
+  })
+  return response.json()
+}
+
+export async function resetDemo(csrfToken: string, signal: AbortSignal): Promise<{ items: DemoIncident[] }> {
+  const response = await request('/v1/demo/reset', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    signal,
+  })
+  return response.json()
+}
 
 export async function signOut(csrf: string) {
   await request('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': csrf } })

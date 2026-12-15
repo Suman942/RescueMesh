@@ -173,6 +173,14 @@ def test_demo_seed_and_independent_read_only_sessions(demo_database, monkeypatch
             for resource, expected in fixtures.items():
                 assert demo_items(second, resource) == expected
 
+            demo_status = first.patch(
+                "/v1/demo/incidents/demo-sos-1/status",
+                headers=csrf_headers(first_profile),
+                json={"status": "acknowledged", "expectedVersion": 1},
+            )
+            assert demo_status.status_code == 403
+            assert first.post("/v1/demo/reset", headers=csrf_headers(first_profile)).status_code == 403
+
             incident_path = f"/v1/incidents/{INCIDENT_ID}"
             for path in ("/v1/incidents", "/v1/incidents/summary", incident_path):
                 assert first.get(path).status_code in (401, 403)

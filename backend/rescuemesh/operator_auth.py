@@ -20,7 +20,7 @@ from sqlalchemy.engine import Connection
 from rescuemesh.device_auth import Database, DeviceAuthError
 from rescuemesh.device_credentials import base64url, digest
 from rescuemesh.operator_models import (
-    LOCAL_ADMIN_ISSUER, LOCAL_DEMO_ISSUER, LOCAL_DEMO_ISSUERS, LOCAL_DEMO_NAME,
+    LOCAL_ADMIN_ISSUERS, LOCAL_DEMO_ISSUER, LOCAL_DEMO_ISSUERS, LOCAL_DEMO_NAME,
     canonical_demo_conditions, demo_credential_query, local_admin_credentials,
     local_demo_credentials, login_states, operator_sessions, operators, reviewer_demo_conditions,
     reviewer_demo_simulations, users,
@@ -57,8 +57,8 @@ class OidcSettings:
         if not all(settings.values()):
             raise ValueError("Operator OIDC configuration is incomplete.")
 
-        if settings["issuer"] in LOCAL_DEMO_ISSUERS:
-            raise ValueError("The local demo issuer is reserved.")
+        if settings["issuer"] in (*LOCAL_DEMO_ISSUERS, *LOCAL_ADMIN_ISSUERS):
+            raise ValueError("Local authentication issuers are reserved.")
 
         for field in ("issuer", "authorization_url", "token_url", "jwks_url", "callback_url"):
             url = urlsplit(settings[field])
@@ -290,7 +290,7 @@ def authenticated_session(request: Request, db: Database) -> OperatorSession:
     row = None
     is_demo = False
     config = request.app.state.operator_oidc
-    issuers = [LOCAL_ADMIN_ISSUER]
+    issuers = list(LOCAL_ADMIN_ISSUERS)
     if config is not None and config.issuer not in LOCAL_DEMO_ISSUERS:
         issuers.append(config.issuer)
     if valid_opaque_token(cookie):
@@ -399,6 +399,8 @@ def end_operator_session(
 def operator_auth_status(request: Request, response: Response, db: Database) -> dict[str, bool]:
     response.headers["Cache-Control"] = "no-store"
     result = {"configured": request.app.state.operator_oidc is not None}
+    if getattr(request.app.state, "local_admin_registration_enabled", False):
+        result["localAdminRegistrationEnabled"] = True
     registration_enabled = demo_registration_enabled(request)
     if registration_enabled:
         result["demoRegistrationEnabled"] = True

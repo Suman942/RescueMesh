@@ -14,6 +14,8 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from rescuemesh.admin_invite import router as admin_invite_router
+
 from rescuemesh.database import create_database_engine, database_url
 from rescuemesh.demo import router as demo_router
 from rescuemesh.device_auth import DeviceAuthError, router as device_auth_router
@@ -41,6 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.device_credentials = DeviceCredentials.from_environment()
     app.state.ingestion_keys = load_ingestion_keys(app.state.device_credentials)
     app.state.operator_oidc = OidcSettings.from_environment()
+    app.state.local_admin_registration_enabled = os.environ.get("RESCUEMESH_ADMIN_REGISTRATION_ENABLED") == "true"
     app.state.local_demo_enabled = demo_enabled_from_environment()
     app.state.demo_registration_enabled = os.environ.get("RESCUEMESH_DEMO_REGISTRATION_ENABLED") == "true"
     if app.state.local_demo_enabled:
@@ -60,6 +63,7 @@ app.include_router(device_auth_router)
 app.include_router(sos_router)
 app.include_router(operator_router)
 app.include_router(local_admin_router)
+app.include_router(admin_invite_router)
 app.include_router(demo_router)
 app.include_router(device_overview_router)
 app.include_router(incident_router)
@@ -99,6 +103,7 @@ async def handle_device_auth_error(request: Request, error: DeviceAuthError) -> 
         and (error.code, request.url.path) in {
             ("demo_login_throttled", "/auth/local/demo/login"),
             ("demo_registration_throttled", "/auth/local/demo/register"),
+            ("admin_registration_throttled", "/auth/local/register"),
         }
     ):
         response.headers["Retry-After"] = "60"

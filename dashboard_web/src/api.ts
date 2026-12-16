@@ -97,10 +97,19 @@ export const authStatus = (signal: AbortSignal) =>
   get<{
     configured: boolean
     localConfigured?: boolean
+    localAdminRegistrationEnabled?: true
     demoConfigured?: true
     demoRegistrationEnabled?: true
   }>('/auth/status', signal)
 export const operatorSession = (signal: AbortSignal) => get<Session>('/v1/operators/me', signal)
+
+export async function registerLocalAdmin(email: string, password: string, inviteCode: string) {
+  await request('/auth/local/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RescueMesh-Login': '1' },
+    body: JSON.stringify({ email, password, inviteCode }),
+  })
+}
 
 export async function signInLocal(email: string, password: string, newPassword?: string) {
   await request('/auth/local/login', {

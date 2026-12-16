@@ -111,3 +111,41 @@ Start browser sign-in at `/auth/login`. After the callback, check `GET /v1/opera
 Signed-in operators can read incidents in their assigned realm through `GET /v1/incidents`, `GET /v1/incidents/summary`, and `GET /v1/incidents/{incidentId}`. The list defaults to 25 items. Reuse the same filters when requesting a subsequent page with `nextCursor`. For polling, send the previous ETag as `If-None-Match` on the list or summary request.
 
 Apply migration `0005` before updating incident status. An operator or admin can acknowledge an incident with `PATCH /v1/incidents/{incidentId}/status`, the session's `X-CSRF-Token`, and a body such as `{"status":"acknowledged","expectedVersion":1}`. Use the version returned by the incident API. If it returns `409`, reload the incident before retrying. The originating device can read the current status and original signed receipt at `GET /v1/devices/me/sos/{messageId}` using its device access token.
+
+## Invite a local administrator from the dashboard
+
+On a private trusted machine, generate a random code and separate SHA-256 digest
+without printing either. Run from a private directory outside the repository.
+The command creates new files and refuses to overwrite existing ones.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from secrets import token_urlsafe
+
+code = token_urlsafe(32)
+with Path("admin-invite-code.txt").open("x", encoding="ascii") as output:
+    output.write(code)
+with Path("admin-invite-digest.txt").open("x", encoding="ascii") as output:
+    output.write(sha256(code.encode("ascii")).hexdigest())
+```
+
+Enable migrations and set these Render environment variables before deploying.
+
+- RESCUEMESH_MIGRATE_ON_START=true
+- RESCUEMESH_ADMIN_REGISTRATION_ENABLED=true
+- RESCUEMESH_ADMIN_INVITE_DIGEST to the contents of the digest file
+- RESCUEMESH_ADMIN_INVITED_EMAIL to the intended administrator email
+- RESCUEMESH_SELF_ENROLL_REALM_ID to the existing production realm UUID
+- RESCUEMESH_ADMIN_INVITE_TTL_HOURS optionally sets a lifetime of 1 to 168 hours.
+  The default is 24 hours from first successful provisioning.
+
+If Render has a stale or invalid RESCUEMESH_LOCAL_ADMIN_SETUP_PASSWORD setting,
+remove it before deployment. It is the legacy bootstrap setting and is only
+needed when intentionally provisioning or rotating the legacy administrator.
+
+Share the raw code privately with the intended administrator for the website's
+registration form. Startup stores the digest, never the raw code. Repeated
+starts with the same digest preserve the original expiry and consumption.
+After redemption, remove both invite input variables from Render together.
+Registration can remain enabled with no startup invite input.

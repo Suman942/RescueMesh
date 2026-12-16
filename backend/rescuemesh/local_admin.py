@@ -6,12 +6,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Request, Response
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 
 from rescuemesh.device_auth import Database, DeviceAuthError
 from rescuemesh.operator_auth import issue_session
 from rescuemesh.operator_models import (
-    LOCAL_ADMIN_EMAIL, LOCAL_ADMIN_ISSUER, local_admin_credentials, operators, users,
+    INVITED_ADMIN_ISSUER, LOCAL_ADMIN_EMAIL, LOCAL_ADMIN_ISSUER, local_admin_credentials, operators, users,
 )
 
 
@@ -43,15 +43,18 @@ def sign_in_local_admin(
 ) -> Response:
     response = Response(status_code=204, headers={"Cache-Control": "no-store"})
     failure = DeviceAuthError(401, "invalid_local_login", "The username or password is incorrect.")
-    if body.email.strip().lower() != LOCAL_ADMIN_EMAIL:
-        raise failure
+    email = body.email.strip().lower()
 
     with db.begin() as conn:
         row = conn.execute(
             select(local_admin_credentials)
             .select_from(local_admin_credentials.join(operators).join(users))
-            .where(users.c.issuer == LOCAL_ADMIN_ISSUER, users.c.subject == LOCAL_ADMIN_EMAIL,
-                   users.c.disabled_at.is_(None), operators.c.role == "admin")
+            .where(
+                or_(users.c.issuer == INVITED_ADMIN_ISSUER, and_(
+                    users.c.issuer == LOCAL_ADMIN_ISSUER, users.c.subject == LOCAL_ADMIN_EMAIL,
+                )),
+                users.c.subject == email, users.c.disabled_at.is_(None), operators.c.role == "admin",
+            )
             .with_for_update(of=local_admin_credentials)
         ).mappings().one_or_none()
         if row is None:

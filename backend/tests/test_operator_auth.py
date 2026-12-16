@@ -1,5 +1,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
@@ -16,6 +17,7 @@ import jwt
 import pytest
 from sqlalchemy import delete, insert, select, update
 
+from rescuemesh.admin_invite import provision_admin_invite
 from rescuemesh.database import create_database_engine, database_url
 from rescuemesh.device_auth import DeviceAuthError
 from rescuemesh.device_credentials import base64url, digest
@@ -23,7 +25,7 @@ from rescuemesh.main import app
 from rescuemesh.models import devices
 from rescuemesh.operator_auth import LOGIN_COOKIE, SESSION_COOKIE, OperatorSession
 from rescuemesh.operator_models import (
-    LOCAL_ADMIN_EMAIL, LOCAL_ADMIN_ISSUER, local_admin_credentials, login_states,
+    INVITED_ADMIN_ISSUER, LOCAL_ADMIN_EMAIL, LOCAL_ADMIN_ISSUER, local_admin_credentials, local_admin_invites, login_states,
     operator_sessions, operators, users,
 )
 from rescuemesh.provision_local_admin import bootstrap_from_environment
@@ -146,6 +148,75 @@ def test_local_admin_must_replace_temporary_password_before_receiving_session(op
             conn.execute(delete(local_admin_credentials).where(local_admin_credentials.c.user_id == user_id))
             conn.execute(delete(operators).where(operators.c.user_id == user_id))
             conn.execute(delete(users).where(users.c.id == user_id))
+
+
+@pytest.fixture
+def invited_admin(operator_api):
+    _, db, _, _ = operator_api
+    email = f"admin-{uuid4().hex}@example.test"
+    invite = uuid4().hex
+    try:
+        yield email, invite
+    finally:
+        with db.begin() as conn:
+            user_id = conn.execute(select(users.c.id).where(
+                users.c.issuer == INVITED_ADMIN_ISSUER, users.c.subject == email,
+            )).scalar_one_or_none()
+            if user_id is not None:
+                conn.execute(delete(operator_sessions).where(operator_sessions.c.user_id == user_id))
+                conn.execute(delete(local_admin_credentials).where(local_admin_credentials.c.user_id == user_id))
+                conn.execute(delete(operators).where(operators.c.user_id == user_id))
+                conn.execute(delete(users).where(users.c.id == user_id))
+            conn.execute(delete(local_admin_invites).where(local_admin_invites.c.code_digest == digest(invite)))
+
+
+def test_invited_admin_registration_binds_email_realm_and_consumes_once(operator_api, invited_admin, monkeypatch):
+    client, db, _, _ = operator_api
+    email, invite = invited_admin
+    realm = uuid4()
+    password = "synthetic-invited-admin-password"
+    headers = {"Origin": "https://app.example.test", "X-RescueMesh-Login": "1"}
+    payload = {"email": email.upper(), "password": password, "inviteCode": invite}
+    path = "/auth/local/register"
+
+    assert client.post(path, json=payload, headers=headers).status_code == 404
+    monkeypatch.setattr(app.state, "local_admin_registration_enabled", True)
+    with db.begin() as conn:
+        provision_admin_invite(conn, digest(invite), email, realm, datetime.now(UTC) + timedelta(minutes=10))
+    assert client.get("/auth/status").json()["localAdminRegistrationEnabled"] is True
+    bad_email = client.post(path, json={**payload, "email": "unbound@example.test"}, headers=headers)
+    assert bad_email.status_code == 403
+    assert client.cookies.get(SESSION_COOKIE) is None
+
+    with closing(TestClient(app, base_url="https://app.example.test", follow_redirects=False)) as replay:
+        assert client.post(path, json=payload, headers=headers).status_code == 204
+        assert replay.post(path, json=payload, headers=headers).status_code == 403
+        assert replay.cookies.get(SESSION_COOKIE) is None
+
+    profile = client.get("/v1/operators/me").json()
+    assert profile["role"] == "admin"
+    assert profile["realmId"] == str(realm)
+    with db.connect() as conn:
+        issuer, subject = conn.execute(select(users.c.issuer, users.c.subject).where(
+            users.c.id == UUID(profile["userId"]),
+        )).one()
+    assert (issuer, subject) == (INVITED_ADMIN_ISSUER, email)
+
+    incident_id, = seed_incidents(db, realm, datetime.now(UTC), records=[
+        ("medical", "urgent", "received", None),
+    ])
+    foreign_id, = seed_incidents(db, uuid4(), datetime.now(UTC), records=[
+        ("medical", "urgent", "received", None),
+    ])
+    assert client.get(f"/v1/incidents/{incident_id}").status_code == 200
+    assert client.get(f"/v1/incidents/{foreign_id}").status_code == 404
+    assert client.get("/v1/demo/incidents").status_code == 403
+    assert client.post("/auth/logout", headers={**headers, "X-CSRF-Token": profile["csrfToken"]}).status_code == 204
+    assert client.get(f"/v1/incidents/{incident_id}").status_code == 401
+    assert client.post("/auth/local/login", headers=headers, json={
+        "email": email, "password": password,
+    }).status_code == 204
+    assert client.get("/v1/operators/me").json()["userId"] == profile["userId"]
 
 
 def login_request(client, settings, codes, subject, **overrides):

@@ -13,4 +13,8 @@ if [ "${RESCUEMESH_DEMO_ENABLED:-false}" = "true" ]; then
     python -m rescuemesh.provision_demo
 fi
 
+if [ "${RESCUEMESH_ADMIN_REGISTRATION_ENABLED:-false}" = "true" ]; then
+    python -m rescuemesh.admin_invite
+fi
+
 exec uvicorn rescuemesh.main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1 --no-access-log

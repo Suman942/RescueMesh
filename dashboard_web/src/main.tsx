@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ApiError, authStatus, label, operatorSession, signInLocal, signOut, type Session } from './api'
+import { ApiError, authStatus, label, operatorSession, registerLocalAdmin, signInLocal, signOut, type Session } from './api'
 import { ProductionDashboard } from './production'
 import { DemoSignIn, DemoWorkspace } from './demo'
 import './styles.css'
@@ -33,24 +33,43 @@ function Workspace({ tag, action, children }: { tag: string; action: ReactNode; 
   )
 }
 
-function LocalAdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
+function LocalAdminSignIn({ registrationEnabled, onSignedIn }: {
+  registrationEnabled: boolean; onSignedIn: () => void
+}) {
+  const [showRegistration, setShowRegistration] = useState(false)
+  const registering = registrationEnabled && showRegistration
   const [changingPassword, setChangingPassword] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const fields = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const fields = new FormData(form)
     setPending(true)
     setError('')
     try {
-      await signInLocal(
-        String(fields.get('email')), String(fields.get('password')),
-        changingPassword ? String(fields.get('newPassword')) : undefined,
-      )
+      const email = String(fields.get('email'))
+      const password = String(fields.get('password'))
+      if (registering) {
+        await registerLocalAdmin(email, password, String(fields.get('inviteCode')))
+        form.reset()
+      } else {
+        await signInLocal(email, password, changingPassword ? String(fields.get('newPassword')) : undefined)
+      }
       onSignedIn()
     } catch (failure) {
       const status = failure instanceof ApiError ? failure.status : 0
+      if (registering) {
+        if (status === 403) setError('The invite code is invalid, expired, or already used.')
+        else if (status === 404) setError('Administrator signup is currently unavailable.')
+        else if (status === 422) setError('Check your email, invite code, and password of 15–256 characters.')
+        else if (status === 429) setError('Too many attempts. Try again shortly.')
+        else setError('Could not create the administrator account. Try again.')
+        const inviteInput = form.elements.namedItem('inviteCode')
+        if (inviteInput instanceof HTMLInputElement) inviteInput.value = ''
+        return
+      }
       if (status === 428) setChangingPassword(true)
       else if (status === 401) setError('The username or password is incorrect.')
       else if (status === 403) setError('The temporary password expired. Request a fresh one.')
@@ -65,19 +84,39 @@ function LocalAdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <form className="operator-login" onSubmit={(event) => void submit(event)}>
+    <>
+    <form key={String(registering)} className="operator-login" onSubmit={(event) => void submit(event)}>
       <label>Email <input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
-      <label>Password <input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>
-      {changingPassword && (
+      <label>{registering ? 'Password (at least 15 characters)' : 'Password'}
+        <input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
+          minLength={registering ? 15 : undefined} maxLength={256} required />
+      </label>
+      {registering && (
+        <label>Administrator invite code
+          <input name="inviteCode" type="password" autoComplete="off" required />
+        </label>
+      )}
+      {!registering && changingPassword && (
         <label>Choose a new password (at least 15 characters)
           <input name="newPassword" type="password" autoComplete="new-password" minLength={15} maxLength={256} required />
         </label>
       )}
       {error && <p role="alert">{error}</p>}
       <button type="submit" className="primary" disabled={pending}>
-        {pending ? 'Signing in…' : changingPassword ? 'Set password and sign in' : 'Sign in as administrator'}
+        {registering ? (pending ? 'Creating account…' : 'Create administrator account')
+          : (pending ? 'Signing in…' : changingPassword ? 'Set password and sign in' : 'Sign in as administrator')}
       </button>
     </form>
+    {registrationEnabled && (
+      <button className="demo-sign-in-toggle back" type="button" disabled={pending} onClick={() => {
+        setError('')
+        setChangingPassword(false)
+        setShowRegistration((previous) => !previous)
+      }}>
+        {registering ? 'Back to administrator sign-in' : 'Create an administrator account'}
+      </button>
+    )}
+    </>
   )
 }
 
@@ -87,7 +126,7 @@ function LiveApp() {
   const [signingOut, setSigningOut] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
   const [retry, setRetry] = useState(0)
-  const [methods, setMethods] = useState({ oidc: false, local: false, demo: false, demoRegistration: false })
+  const [methods, setMethods] = useState({ oidc: false, local: false, demo: false, demoRegistration: false, adminRegistration: false })
   const [showDemoSignIn, setShowDemoSignIn] = useState(false)
 
   function refreshSession() {
@@ -104,11 +143,12 @@ function LiveApp() {
         if (abort.signal.aborted) return
         setMethods({
           oidc: configured,
-          local: localConfigured,
+          local: localConfigured || status.localAdminRegistrationEnabled === true,
+          adminRegistration: status.localAdminRegistrationEnabled === true,
           demo: demoConfigured,
           demoRegistration: status.demoRegistrationEnabled === true,
         })
-        if (!configured && !localConfigured && !demoConfigured) {
+        if (!configured && !localConfigured && !demoConfigured && !status.localAdminRegistrationEnabled) {
           setAuth('unconfigured')
           return
         }
@@ -146,7 +186,7 @@ function LiveApp() {
     <Entry>
       {auth === 'loading' && <p role="status">Checking operator session…</p>}
       {auth === 'ready' && methods.local && (!methods.demo || !showDemoSignIn) && (
-        <LocalAdminSignIn onSignedIn={refreshSession} />
+        <LocalAdminSignIn registrationEnabled={methods.adminRegistration} onSignedIn={refreshSession} />
       )}
       {auth === 'ready' && methods.demo && (showDemoSignIn || !methods.local) && (
         <DemoSignIn registrationEnabled={methods.demoRegistration} onSignedIn={refreshSession} />

@@ -181,12 +181,41 @@ paths:
                 properties:
                   configured: {type: boolean}
                   localConfigured: {type: boolean}
+                  localAdminRegistrationEnabled: {type: boolean}
                   demoConfigured: {type: boolean}
                   demoRegistrationEnabled: {type: boolean}
+  /auth/local/register:
+    post:
+      operationId: registerLocalAdmin
+      summary: Redeem a single-use invitation and create a local administrator
+      security: []
+      parameters:
+        - name: X-RescueMesh-Login
+          in: header
+          required: true
+          schema: {type: string, enum: ['1']}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, inviteCode]
+              properties:
+                email: {type: string, format: email, minLength: 1, maxLength: 254}
+                password: {type: string, format: password, minLength: 15, maxLength: 256}
+                inviteCode: {type: string, format: password, minLength: 1, maxLength: 256}
+      responses:
+        '204': {description: Administrator created and signed in}
+        '403': {description: Invitation cannot be used}
+        '404': {description: Administrator registration disabled}
+        '422': {description: Invalid registration payload}
+        '429': {description: Too many attempts}
   /auth/local/login:
     post:
       operationId: signInLocalAdmin
-      summary: Sign in as the pre-provisioned local administrator
+      summary: Sign in as a local administrator
       security: []
       parameters:
         - in: header

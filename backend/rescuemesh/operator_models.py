@@ -8,6 +8,8 @@ from uuid import UUID
 from rescuemesh.models import metadata
 
 LOCAL_ADMIN_ISSUER = "urn:rescuemesh:local-admin"
+INVITED_ADMIN_ISSUER = "urn:rescuemesh:invited-admin"
+LOCAL_ADMIN_ISSUERS = (LOCAL_ADMIN_ISSUER, INVITED_ADMIN_ISSUER)
 LOCAL_ADMIN_EMAIL = "admin@gmail.com"
 LOCAL_DEMO_ISSUER = "urn:rescuemesh:local-demo"
 LOCAL_DEMO_REVIEWER_ISSUER = "urn:rescuemesh:demo-reviewer"
@@ -78,6 +80,15 @@ local_demo_credentials = Table(
     Column("user_id", Uuid, ForeignKey("rescue_operators.user_id"), primary_key=True),
     Column("salt", String(32), nullable=False),
     Column("password_hash", String(64), nullable=False),
+)
+
+local_admin_invites = Table(
+    "local_admin_invites", metadata,
+    Column("code_digest", String(64), primary_key=True),
+    Column("email", String(254), nullable=False),
+    Column("realm_id", Uuid, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("consumed_at", DateTime(timezone=True)),
 )
 
 

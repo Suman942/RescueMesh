@@ -187,7 +187,7 @@ paths:
   /auth/local/register:
     post:
       operationId: registerLocalAdmin
-      summary: Redeem a single-use invitation and create a local administrator
+      summary: Complete one-time local administrator setup with email and password
       security: []
       parameters:
         - name: X-RescueMesh-Login
@@ -201,14 +201,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [email, password, inviteCode]
+              required: [email, password]
               properties:
                 email: {type: string, format: email, minLength: 1, maxLength: 254}
-                password: {type: string, format: password, minLength: 15, maxLength: 256}
-                inviteCode: {type: string, format: password, minLength: 1, maxLength: 256}
+                password: {type: string, format: password, minLength: 24, maxLength: 256}
       responses:
         '204': {description: Administrator created and signed in}
-        '403': {description: Invitation cannot be used}
+        '403': {description: Administrator signup denied}
         '404': {description: Administrator registration disabled}
         '422': {description: Invalid registration payload}
         '429': {description: Too many attempts}

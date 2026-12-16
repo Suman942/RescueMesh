@@ -112,9 +112,9 @@ Signed-in operators can read incidents in their assigned realm through `GET /v1/
 
 Apply migration `0005` before updating incident status. An operator or admin can acknowledge an incident with `PATCH /v1/incidents/{incidentId}/status`, the session's `X-CSRF-Token`, and a body such as `{"status":"acknowledged","expectedVersion":1}`. Use the version returned by the incident API. If it returns `409`, reload the incident before retrying. The originating device can read the current status and original signed receipt at `GET /v1/devices/me/sos/{messageId}` using its device access token.
 
-## Invite a local administrator from the dashboard
+## Set up a local administrator from the dashboard
 
-On a private trusted machine, generate a random code and separate SHA-256 digest
+On a private trusted machine, generate a strong random password and its SHA-256 digest
 without printing either. Run from a private directory outside the repository.
 The command creates new files and refuses to overwrite existing ones.
 
@@ -123,11 +123,11 @@ from hashlib import sha256
 from pathlib import Path
 from secrets import token_urlsafe
 
-code = token_urlsafe(32)
-with Path("admin-invite-code.txt").open("x", encoding="ascii") as output:
-    output.write(code)
-with Path("admin-invite-digest.txt").open("x", encoding="ascii") as output:
-    output.write(sha256(code.encode("ascii")).hexdigest())
+password = token_urlsafe(32)
+with Path("admin-signup-password.txt").open("x", encoding="ascii") as output:
+    output.write(password)
+with Path("admin-signup-digest.txt").open("x", encoding="ascii") as output:
+    output.write(sha256(password.encode("ascii")).hexdigest())
 ```
 
 Enable migrations and set these Render environment variables before deploying.
@@ -144,8 +144,11 @@ If Render has a stale or invalid RESCUEMESH_LOCAL_ADMIN_SETUP_PASSWORD setting,
 remove it before deployment. It is the legacy bootstrap setting and is only
 needed when intentionally provisioning or rotating the legacy administrator.
 
-Share the raw code privately with the intended administrator for the website's
-registration form. Startup stores the digest, never the raw code. Repeated
+Share the password through a private channel. The intended administrator enters
+only their configured email and that password in the website setup form.
+Keep only the SHA-256 digest in Render. The chosen password must contain at
+least 24 characters and should be generated with a cryptographic random source.
+Successful signup stores a separate salted credential hash for subsequent sign-in. Repeated
 starts with the same digest preserve the original expiry and consumption.
 After redemption, remove both invite input variables from Render together.
 Registration can remain enabled with no startup invite input.

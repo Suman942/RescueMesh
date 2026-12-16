@@ -14,13 +14,14 @@ from fastapi.responses import RedirectResponse
 import httpx
 import jwt
 from pydantic import BaseModel
-from sqlalchemy import and_, delete, insert, or_, select, update
+from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.engine import Connection
 
 from rescuemesh.device_auth import Database, DeviceAuthError
 from rescuemesh.device_credentials import base64url, digest
 from rescuemesh.operator_models import (
-    LOCAL_ADMIN_ISSUERS, LOCAL_DEMO_ISSUER, LOCAL_DEMO_ISSUERS, LOCAL_DEMO_NAME,
+    INVITED_ADMIN_ISSUER, LOCAL_ADMIN_ISSUERS, LOCAL_DEMO_ISSUER, LOCAL_DEMO_ISSUERS, LOCAL_DEMO_NAME,
+    LOCAL_DEMO_REALM_ID, local_admin_invites,
     canonical_demo_conditions, demo_credential_query, local_admin_credentials,
     local_demo_credentials, login_states, operator_sessions, operators, reviewer_demo_conditions,
     reviewer_demo_simulations, users,
@@ -399,12 +400,22 @@ def end_operator_session(
 def operator_auth_status(request: Request, response: Response, db: Database) -> dict[str, bool]:
     response.headers["Cache-Control"] = "no-store"
     result = {"configured": request.app.state.operator_oidc is not None}
-    if getattr(request.app.state, "local_admin_registration_enabled", False):
-        result["localAdminRegistrationEnabled"] = True
     registration_enabled = demo_registration_enabled(request)
     if registration_enabled:
         result["demoRegistrationEnabled"] = True
     with db.connect() as conn:
+        if getattr(request.app.state, "local_admin_registration_enabled", False):
+            already_registered = select(users.c.id).where(
+                users.c.issuer == INVITED_ADMIN_ISSUER, users.c.subject == local_admin_invites.c.email,
+            ).exists()
+            available = select(local_admin_invites.c.code_digest).where(
+                local_admin_invites.c.consumed_at.is_(None),
+                local_admin_invites.c.expires_at > func.clock_timestamp(),
+                local_admin_invites.c.realm_id != LOCAL_DEMO_REALM_ID,
+                ~already_registered,
+            ).limit(1)
+            if conn.execute(available).first():
+                result["localAdminRegistrationEnabled"] = True
         if conn.execute(select(local_admin_credentials.c.user_id).limit(1)).first():
             result["localConfigured"] = True
         if registration_enabled or (demo_enabled(request) and conn.execute(demo_credential_query()).first()):

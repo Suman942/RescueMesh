@@ -32,12 +32,11 @@ class AdminRegistration(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: Annotated[str, Field(min_length=1, max_length=254)]
-    password: Annotated[SecretStr, Field(min_length=15, max_length=256)]
-    inviteCode: Annotated[SecretStr, Field(min_length=1, max_length=256)]
+    password: Annotated[SecretStr, Field(min_length=24, max_length=256)]
 
 
 def invalid_invite() -> DeviceAuthError:
-    return DeviceAuthError(403, "invalid_admin_invite", "This administrator invitation cannot be used.")
+    return DeviceAuthError(403, "invalid_admin_invite", "Administrator signup was denied.")
 
 
 def registration_throttled() -> DeviceAuthError:
@@ -61,8 +60,7 @@ def register_local_admin(
     email = body.email.strip().lower()
     password = body.password.get_secret_value()
     try:
-        password.encode("utf-8")
-        code_digest = sha256(body.inviteCode.get_secret_value().encode("utf-8")).hexdigest()
+        password_digest = sha256(password.encode("utf-8")).hexdigest()
     except UnicodeError:
         raise DeviceAuthError(422, "invalid_request", "Request did not match the expected schema.") from None
     if email in RESERVED_EMAILS:
@@ -74,7 +72,7 @@ def register_local_admin(
     try:
         with db.begin() as conn:
             realm_id = conn.scalar(update(local_admin_invites).where(
-                local_admin_invites.c.code_digest == code_digest,
+                local_admin_invites.c.code_digest == password_digest,
                 local_admin_invites.c.email == email,
                 local_admin_invites.c.consumed_at.is_(None),
                 local_admin_invites.c.expires_at > func.clock_timestamp(),

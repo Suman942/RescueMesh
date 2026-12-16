@@ -103,11 +103,11 @@ export const authStatus = (signal: AbortSignal) =>
   }>('/auth/status', signal)
 export const operatorSession = (signal: AbortSignal) => get<Session>('/v1/operators/me', signal)
 
-export async function registerLocalAdmin(email: string, password: string, inviteCode: string) {
+export async function registerLocalAdmin(email: string, password: string) {
   await request('/auth/local/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-RescueMesh-Login': '1' },
-    body: JSON.stringify({ email, password, inviteCode }),
+    body: JSON.stringify({ email, password }),
   })
 }
 

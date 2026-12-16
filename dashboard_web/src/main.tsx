@@ -52,7 +52,7 @@ function LocalAdminSignIn({ registrationEnabled, onSignedIn }: {
       const email = String(fields.get('email'))
       const password = String(fields.get('password'))
       if (registering) {
-        await registerLocalAdmin(email, password, String(fields.get('inviteCode')))
+        await registerLocalAdmin(email, password)
         form.reset()
       } else {
         await signInLocal(email, password, changingPassword ? String(fields.get('newPassword')) : undefined)
@@ -61,13 +61,11 @@ function LocalAdminSignIn({ registrationEnabled, onSignedIn }: {
     } catch (failure) {
       const status = failure instanceof ApiError ? failure.status : 0
       if (registering) {
-        if (status === 403) setError('The invite code is invalid, expired, or already used.')
+        if (status === 403) setError('The email or password does not match the administrator setup.')
         else if (status === 404) setError('Administrator signup is currently unavailable.')
-        else if (status === 422) setError('Check your email, invite code, and password of 15–256 characters.')
+        else if (status === 422) setError('Check your email and password of 24–256 characters.')
         else if (status === 429) setError('Too many attempts. Try again shortly.')
         else setError('Could not create the administrator account. Try again.')
-        const inviteInput = form.elements.namedItem('inviteCode')
-        if (inviteInput instanceof HTMLInputElement) inviteInput.value = ''
         return
       }
       if (status === 428) setChangingPassword(true)
@@ -87,15 +85,10 @@ function LocalAdminSignIn({ registrationEnabled, onSignedIn }: {
     <>
     <form key={String(registering)} className="operator-login" onSubmit={(event) => void submit(event)}>
       <label>Email <input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
-      <label>{registering ? 'Password (at least 15 characters)' : 'Password'}
+      <label>{registering ? 'Password (at least 24 characters)' : 'Password'}
         <input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
-          minLength={registering ? 15 : undefined} maxLength={256} required />
+          minLength={registering ? 24 : undefined} maxLength={256} required />
       </label>
-      {registering && (
-        <label>Administrator invite code
-          <input name="inviteCode" type="password" autoComplete="off" required />
-        </label>
-      )}
       {!registering && changingPassword && (
         <label>Choose a new password (at least 15 characters)
           <input name="newPassword" type="password" autoComplete="new-password" minLength={15} maxLength={256} required />

@@ -154,9 +154,9 @@ def test_local_admin_must_replace_temporary_password_before_receiving_session(op
 def invited_admin(operator_api):
     _, db, _, _ = operator_api
     email = f"admin-{uuid4().hex}@example.test"
-    invite = uuid4().hex
+    password = uuid4().hex
     try:
-        yield email, invite
+        yield email, password
     finally:
         with db.begin() as conn:
             user_id = conn.execute(select(users.c.id).where(
@@ -167,29 +167,34 @@ def invited_admin(operator_api):
                 conn.execute(delete(local_admin_credentials).where(local_admin_credentials.c.user_id == user_id))
                 conn.execute(delete(operators).where(operators.c.user_id == user_id))
                 conn.execute(delete(users).where(users.c.id == user_id))
-            conn.execute(delete(local_admin_invites).where(local_admin_invites.c.code_digest == digest(invite)))
+            conn.execute(delete(local_admin_invites).where(local_admin_invites.c.code_digest == digest(password)))
 
 
 def test_invited_admin_registration_binds_email_realm_and_consumes_once(operator_api, invited_admin, monkeypatch):
     client, db, _, _ = operator_api
-    email, invite = invited_admin
+    email, password = invited_admin
     realm = uuid4()
-    password = "synthetic-invited-admin-password"
     headers = {"Origin": "https://app.example.test", "X-RescueMesh-Login": "1"}
-    payload = {"email": email.upper(), "password": password, "inviteCode": invite}
+    payload = {"email": email.upper(), "password": password}
     path = "/auth/local/register"
 
     assert client.post(path, json=payload, headers=headers).status_code == 404
     monkeypatch.setattr(app.state, "local_admin_registration_enabled", True)
+    assert not client.get("/auth/status").json().get("localAdminRegistrationEnabled")
     with db.begin() as conn:
-        provision_admin_invite(conn, digest(invite), email, realm, datetime.now(UTC) + timedelta(minutes=10))
+        provision_admin_invite(conn, digest(password), email, realm, datetime.now(UTC) + timedelta(minutes=10))
     assert client.get("/auth/status").json()["localAdminRegistrationEnabled"] is True
     bad_email = client.post(path, json={**payload, "email": "unbound@example.test"}, headers=headers)
     assert bad_email.status_code == 403
+    wrong_password = client.post(path, json={**payload, "password": uuid4().hex}, headers=headers)
+    assert wrong_password.status_code == 403
     assert client.cookies.get(SESSION_COOKIE) is None
 
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: client.post(path, json=payload, headers=headers), range(2)))
+    assert sorted(response.status_code for response in results) == [204, 403]
+    assert not client.get("/auth/status").json().get("localAdminRegistrationEnabled")
     with closing(TestClient(app, base_url="https://app.example.test", follow_redirects=False)) as replay:
-        assert client.post(path, json=payload, headers=headers).status_code == 204
         assert replay.post(path, json=payload, headers=headers).status_code == 403
         assert replay.cookies.get(SESSION_COOKIE) is None
 
@@ -198,7 +203,7 @@ def test_invited_admin_registration_binds_email_realm_and_consumes_once(operator
     assert profile["realmId"] == str(realm)
     with db.connect() as conn:
         issuer, subject = conn.execute(select(users.c.issuer, users.c.subject).where(
-            users.c.id == UUID(profile["userId"]),
+            users.c.issuer == INVITED_ADMIN_ISSUER, users.c.subject == email,
         )).one()
     assert (issuer, subject) == (INVITED_ADMIN_ISSUER, email)
 

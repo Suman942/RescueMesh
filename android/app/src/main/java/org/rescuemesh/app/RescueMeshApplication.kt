@@ -16,6 +16,7 @@ import org.rescuemesh.app.data.AddPeerRelayMigration
 import org.rescuemesh.app.data.AddDrillReceiptMigration
 import org.rescuemesh.app.data.AddDrillSenderMigration
 import org.rescuemesh.app.data.AddRelaySenderMigration
+import org.rescuemesh.app.data.AddMobileDrillMigration
 import org.rescuemesh.app.data.RoomSosRepository
 
 class RescueMeshApplication : Application() {
@@ -29,6 +30,7 @@ class RescueMeshApplication : Application() {
             .addMigrations(
                 AddSosLocationMigration, AddSosOutboxMigration, AddStagingReceiptMigration,
                 AddPeerRelayMigration, AddDrillReceiptMigration, AddDrillSenderMigration, AddRelaySenderMigration,
+                AddMobileDrillMigration,
             )
             .build()
         RoomSosRepository(database.testSosDao(), enrollment::sealForOutbox)

@@ -10,10 +10,12 @@ data class RelayedSosSummary(
     val acceptedByStaging: Boolean,
 )
 
+enum class SosSaveOutcome { SAVED, SAVED_LOCALLY_EXPIRED_ENROLLMENT }
+
 interface SosRepository {
     fun observeHistory(): Flow<List<TestSos>>
     fun observeRelayHistory(): Flow<List<RelayedSosSummary>> = flowOf(emptyList())
-    suspend fun save(request: TestSos)
+    suspend fun save(request: TestSos): SosSaveOutcome
 }
 
 internal fun interface ReceivedDemoSosStore {

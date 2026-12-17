@@ -277,7 +277,7 @@ def sign_envelope(fields, key):
     return {**fields, "originSignatureJws": signature.serialize(compact=True)}
 
 
-def sos_envelope(origin_key, origin, **updates):
+def sos_envelope(origin_key, origin, *, kind=None, **updates):
     encryption = origin["encryptionPublicJwk"]
     payload = {
         "category": "medical",
@@ -287,6 +287,8 @@ def sos_envelope(origin_key, origin, **updates):
             "capturedAt": datetime.now(UTC).isoformat(),
         },
     }
+    if kind is not None:
+        payload["kind"] = kind
     sealed = jwe.JWE(
         json.dumps(payload).encode(),
         protected={"alg": "ECDH-ES", "enc": "A256GCM", "kid": encryption["kid"]},
@@ -330,6 +332,7 @@ def test_two_gateways_receive_one_stable_receipt(device_api, monkeypatch):
         incident = conn.execute(select(incidents).where(
             incidents.c.message_id == UUID(envelope["messageId"])
         )).mappings().one()
+        assert incident["kind"] == "emergency"
         assert incident["note"] == "Synthetic case"
         assert incident["latitude"] == 28.6
         assert len(conn.execute(select(relay_records).where(
@@ -457,7 +460,7 @@ def test_synced_sos_is_visible_to_admin_and_acknowledgement_reaches_origin(devic
     device, db, _, _ = device_api
     origin_key, origin, origin_headers = enrolled_device(device, db)
     _, gateway, gateway_headers = enrolled_device(device, db, origin["realmId"])
-    envelope = sos_envelope(origin_key, origin)
+    envelope = sos_envelope(origin_key, origin, kind="drill")
     realm = UUID(origin["realmId"])
     user_id = uuid4()
     with db.begin() as conn:
@@ -480,10 +483,15 @@ def test_synced_sos_is_visible_to_admin_and_acknowledgement_reaches_origin(devic
         upload = device.post("/v1/sync", json={"items": [envelope]}, headers=gateway_headers)
         assert upload.status_code == 200
         receipt = upload.json()["results"][0]["receipt"]
+        retried = device.post("/v1/sync", json={"items": [envelope]}, headers=gateway_headers)
+        assert retried.status_code == 200
+        assert retried.json()["results"][0]["receipt"] == receipt
         listing = admin.get("/v1/incidents")
         assert listing.status_code == 200
         item, = listing.json()["items"]
         assert item["messageId"] == envelope["messageId"]
+        assert item["kind"] == "drill"
+        assert item["id"] == receipt["incidentId"]
         assert item["status"] == "received"
         assert item["priority"] == "urgent"
         assert item["reportedHops"] == envelope["hopCount"]
@@ -514,8 +522,34 @@ def test_synced_sos_is_visible_to_admin_and_acknowledgement_reaches_origin(devic
         assert origin_status.json() == {
             "messageId": envelope["messageId"], "status": "acknowledged", "version": 2, "receipt": receipt,
         }
+        for status, version, expected in (
+            ("in_progress", 1, 409),
+            ("in_progress", 2, 200),
+            ("resolved", 3, 200),
+        ):
+            response = admin.patch(
+                f"{detail_path}/status",
+                headers={"X-CSRF-Token": csrf},
+                json={"status": status, "expectedVersion": version},
+            )
+            assert response.status_code == expected
+        assert admin.get("/v1/incidents/summary").json()["resolved"] == 1
+
+    with closing(TestClient(app, base_url="https://app.example.test")) as reopened:
+        reopened.cookies.set(SESSION_COOKIE, token, domain="app.example.test", path="/")
+        detail = reopened.get(detail_path).json()
+        assert detail["incident"]["version"] == 4
+        assert [entry["to"] for entry in detail["history"]] == [
+            "received", "acknowledged", "in_progress", "resolved",
+        ]
+
     with db.connect() as conn:
         persisted = conn.execute(select(incidents.c.status, incidents.c.version).where(
             incidents.c.message_id == UUID(envelope["messageId"]),
         )).one()
-        assert persisted == ("acknowledged", 2)
+        assert persisted == ("resolved", 4)
+        actions = conn.execute(select(audit_logs.c.action).where(
+            audit_logs.c.target_id == UUID(receipt["incidentId"]),
+            audit_logs.c.actor_id == user_id,
+        )).scalars().all()
+        assert actions == ["incident_status_update"] * 3

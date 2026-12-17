@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
                     onCategory = viewModel::selectCategory,
                     onNote = viewModel::editNote,
                     onReview = viewModel::review,
+                    onReviewMobileDrill = viewModel::reviewMobileDrill,
                     onDismissReview = viewModel::dismissReview,
                     onSave = viewModel::saveTestRequest,
                     onRetryHistory = viewModel::reloadHistory,

@@ -93,6 +93,7 @@ class Location(Input):
 
 
 class SosPayload(Input):
+    kind: Literal["emergency", "drill"] = "emergency"
     category: Literal["medical", "evacuation", "supplies", "other"]
     note: Annotated[str, Field(max_length=500)] | None = None
     location: Location | None = None
@@ -277,7 +278,7 @@ def ingest(
         receipt = make_receipt(envelope, incident_id, digest, current, receipt_key, receipt_key_id)
         stored = conn.execute(pg_insert(incidents).values(
             id=incident_id, message_id=message_id, digest=digest, realm_id=realm,
-            origin_device_id=origin_id, category=payload.category, priority=envelope.priority,
+            origin_device_id=origin_id, kind=payload.kind, category=payload.category, priority=envelope.priority,
             note=payload.note, latitude=location.latitude if location else None,
             longitude=location.longitude if location else None, accuracy_m=location.accuracyM if location else None,
             captured_at=location.capturedAt if location else None, origin_created_at=created,

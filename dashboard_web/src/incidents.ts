@@ -5,7 +5,7 @@ export type IncidentFilters = { status: string; category: string; priority: stri
 
 export const incidentActions: Record<IncidentStatus, readonly StatusUpdate[]> = {
   received: ['acknowledged', 'dismissed'],
-  acknowledged: ['in_progress', 'dismissed'],
+  acknowledged: ['in_progress', 'resolved', 'dismissed'],
   in_progress: ['resolved', 'dismissed'],
   resolved: [],
   dismissed: [],
@@ -21,6 +21,7 @@ export const actionLabels: Record<StatusUpdate, string> = {
 export type Incident = {
   id: string
   messageId: string
+  kind: 'emergency' | 'drill'
   category: string
   priority: string
   status: IncidentStatus

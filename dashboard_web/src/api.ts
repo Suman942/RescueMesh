@@ -34,7 +34,8 @@ export type DemoIncident = {
 }
 
 export type DemoDevice = { id: string; label: string; status: string }
-type WireIncident = Omit<Incident, 'note' | 'reportedHops' | 'location'> & {
+type WireIncident = Omit<Incident, 'note' | 'reportedHops' | 'location' | 'kind'> & {
+  kind?: Incident['kind']
   note?: string | null
   reportedHops?: number | null
   location?: Incident['location'] | null
@@ -75,6 +76,7 @@ export function label(value: string) {
 function displayIncident(incident: WireIncident): Incident {
   return {
     ...incident,
+    kind: incident.kind ?? 'emergency',
     category: label(incident.category),
     priority: label(incident.priority),
     note: incident.note ?? undefined,

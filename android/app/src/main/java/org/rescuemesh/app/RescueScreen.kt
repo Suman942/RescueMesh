@@ -86,6 +86,7 @@ internal fun RescueScreen(
     onOpenDeviceLocation: () -> Unit,
     stagingUpload: StagingUploadState = StagingUploadState(),
     onStagingUpload: (UUID) -> Unit = {},
+    onReviewMobileDrill: () -> Unit = {},
     meshContent: @Composable () -> Unit = {},
 ) {
     BackHandler(enabled = state.tab != RescueTab.SOS && !state.reviewOpen) { onTab(RescueTab.SOS) }
@@ -111,6 +112,11 @@ internal fun RescueScreen(
                             ),
                         ) { Text(stringResource(R.string.review_sos)) }
                     }
+                    TextButton(
+                        onClick = onReviewMobileDrill,
+                        enabled = state.category != null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.review_mobile_drill)) }
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     NavigationBarItem(
@@ -145,7 +151,7 @@ internal fun RescueScreen(
                 RescueTab.HISTORY ->
                     HistoryContent(
                         state.history, onRetryHistory, onCreate = { onTab(RescueTab.SOS) },
-                        stagingUpload, onStagingUpload,
+                        stagingUpload, onStagingUpload, state.savedLocallyForExpiredEnrollment,
                     )
                 RescueTab.MESH -> meshContent()
             }
@@ -156,7 +162,7 @@ internal fun RescueScreen(
     if (state.reviewOpen && reviewCategory != null) {
         AlertDialog(
             onDismissRequest = onDismissReview,
-            title = { Text(stringResource(R.string.review_title)) },
+            title = { Text(stringResource(if (state.mobileDrill) R.string.review_mobile_drill else R.string.review_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(reviewCategory.label), style = MaterialTheme.typography.titleMedium)
@@ -178,6 +184,8 @@ internal fun RescueScreen(
                 Button(onClick = onSave, enabled = !state.saving) {
                     val label = when {
                         state.saving -> R.string.saving_sos
+                        state.mobileDrill && state.saveFailed -> R.string.retry_save_mobile_drill
+                        state.mobileDrill -> R.string.save_mobile_drill
                         state.saveFailed -> R.string.retry_save_sos
                         else -> R.string.save_sos
                     }
@@ -432,6 +440,7 @@ private fun HistoryContent(
     onCreate: () -> Unit,
     stagingUpload: StagingUploadState,
     onStagingUpload: (UUID) -> Unit,
+    savedLocallyForExpiredEnrollment: Boolean,
 ) {
     LazyColumn(
         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
@@ -448,6 +457,14 @@ private fun HistoryContent(
                 Text(
                     stringResource(R.string.history_description), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (savedLocallyForExpiredEnrollment) {
+            item {
+                Text(
+                    stringResource(R.string.sos_saved_locally_expired_enrollment),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
@@ -521,6 +538,7 @@ private fun HistoryEntry(
             }
             Text(localTime(entry.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (entry.note.isNotEmpty()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
+            if (entry.isMobileDrill) Text(stringResource(R.string.mobile_drill))
             entry.location?.let { LocationDetails(it) }
             val status = when {
                 entry.drillSavedBy != null -> stringResource(R.string.mesh_demo_saved_peer, entry.drillSavedBy)

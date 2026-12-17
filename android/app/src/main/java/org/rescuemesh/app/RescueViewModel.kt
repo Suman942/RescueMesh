@@ -32,6 +32,7 @@ data class TestSos(
     val receivedByPeer: Boolean = false,
     val drillSavedBy: String? = null,
     val drillReceivedFrom: String? = null,
+    val isMobileDrill: Boolean = false,
 )
 
 data class RescueUiState(
@@ -39,10 +40,12 @@ data class RescueUiState(
     val category: SosCategory? = null,
     val note: String = "",
     val reviewOpen: Boolean = false,
+    val mobileDrill: Boolean = false,
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
     val location: LocationAttachment = LocationAttachment.Idle,
     val history: SosHistory = SosHistory.Loading,
+    val savedLocallyForExpiredEnrollment: Boolean = false,
 )
 
 sealed interface SosHistory {
@@ -64,6 +67,7 @@ class RescueViewModel(
             category = SosCategory.entries.firstOrNull { it.name == saved.get<String>("category") },
             note = saved.get<String>("note").orEmpty(),
             reviewOpen = saved.get<Boolean>("review") == true,
+            mobileDrill = saved.get<Boolean>("mobileDrill") == true,
         ),
     )
     val state = mutableState.asStateFlow()
@@ -107,10 +111,15 @@ class RescueViewModel(
         }
     }
 
-    fun review() {
+    fun review() = reviewRequest(mobileDrill = false)
+
+    fun reviewMobileDrill() = reviewRequest(mobileDrill = true)
+
+    private fun reviewRequest(mobileDrill: Boolean) {
         if (state.value.category != null && !state.value.saving) {
             stopLocationSearch()
-            setState(state.value.copy(reviewOpen = true))
+            if (state.value.mobileDrill != mobileDrill) clearPendingRequest()
+            setState(state.value.copy(reviewOpen = true, mobileDrill = mobileDrill))
         }
     }
 
@@ -162,12 +171,17 @@ class RescueViewModel(
         val entry = TestSos(
             requestId, category, current.note.trim(), Instant.ofEpochMilli(createdAt),
             (current.location as? LocationAttachment.Attached)?.fix,
+            isMobileDrill = current.mobileDrill,
         )
         setState(current.copy(saving = true, saveFailed = false))
         viewModelScope.launch {
             try {
-                repository.save(entry)
-                setState(RescueUiState(tab = RescueTab.HISTORY, history = state.value.history))
+                val outcome = repository.save(entry)
+                setState(RescueUiState(
+                    tab = RescueTab.HISTORY,
+                    history = state.value.history,
+                    savedLocallyForExpiredEnrollment = outcome == SosSaveOutcome.SAVED_LOCALLY_EXPIRED_ENROLLMENT,
+                ))
                 clearPendingRequest()
                 if (state.value.history == SosHistory.Unavailable) reloadHistory()
             } catch (cancellation: CancellationException) {
@@ -188,6 +202,7 @@ class RescueViewModel(
         saved["category"] = state.category?.name
         saved["note"] = state.note
         saved["review"] = state.reviewOpen
+        saved["mobileDrill"] = state.mobileDrill
         mutableState.value = state
     }
 }

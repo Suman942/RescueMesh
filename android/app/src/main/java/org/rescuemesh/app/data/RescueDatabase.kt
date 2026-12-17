@@ -27,6 +27,7 @@ internal data class TestSosEntity(
     @ColumnInfo(name = "fix_captured_at_millis") val fixCapturedAtMillis: Long?,
     @ColumnInfo(name = "drill_saved_by") val drillSavedBy: String? = null,
     @ColumnInfo(name = "drill_received_from") val drillReceivedFrom: String? = null,
+    @ColumnInfo(name = "is_mobile_drill", defaultValue = "0") val isMobileDrill: Boolean = false,
 )
 
 @Entity(tableName = "sos_outbox")
@@ -161,9 +162,15 @@ internal interface TestSosDao {
     }
 }
 
-@Database(entities = [TestSosEntity::class, SosOutboxEntity::class, RelayInboxEntity::class], version = 8, exportSchema = true)
+@Database(entities = [TestSosEntity::class, SosOutboxEntity::class, RelayInboxEntity::class], version = 9, exportSchema = true)
 internal abstract class RescueDatabase : RoomDatabase() {
     abstract fun testSosDao(): TestSosDao
+}
+
+internal object AddMobileDrillMigration : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE test_sos ADD COLUMN is_mobile_drill INTEGER NOT NULL DEFAULT 0")
+    }
 }
 
 internal object AddRelaySenderMigration : Migration(7, 8) {

@@ -29,18 +29,23 @@ import org.rescuemesh.sdk.protocol.MeshEnvelope
 import org.rescuemesh.sdk.protocol.MeshEnvelopeCodec
 import org.rescuemesh.sdk.protocol.MessagePriority
 
+internal class ExpiredSosEnrollment : IllegalStateException("Staging enrollment credentials have expired.")
+
 internal object SosEnvelopeSealer {
     fun seal(request: TestSos, registration: JSONObject, signingKey: PrivateKey): ByteArray {
         val created = request.createdAt.truncatedTo(ChronoUnit.SECONDS)
-        val expires = minOf(
-            created.plus(1, ChronoUnit.HOURS),
+        val credentialExpiry = minOf(
             Instant.parse(registration.getString("certExpiresAt")),
             Instant.parse(registration.getString("encryptionKeyExpiresAt")),
         ).truncatedTo(ChronoUnit.SECONDS)
-        require(expires > Instant.now()) { "Staging credentials or SOS have expired." }
+        val now = Instant.now()
+        if (credentialExpiry <= now) throw ExpiredSosEnrollment()
+        val expires = minOf(created.plus(1, ChronoUnit.HOURS), credentialExpiry)
+        require(expires > now) { "SOS has expired." }
         val payload = JSONObject()
             .put("category", request.category.name.lowercase(Locale.ROOT))
             .put("note", request.note)
+        if (request.isMobileDrill) payload.put("kind", "drill")
         request.location?.let {
             payload.put("location", JSONObject().put("latitude", it.latitude).put("longitude", it.longitude)
                 .put("accuracyM", it.accuracyMeters.toDouble()).put("capturedAt", it.capturedAt.toString()))

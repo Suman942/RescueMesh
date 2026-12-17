@@ -15,6 +15,7 @@ incidents = Table(
     Column("digest", String(64), nullable=False),
     Column("realm_id", Uuid, nullable=False),
     Column("origin_device_id", Uuid, ForeignKey("devices.id"), nullable=False),
+    Column("kind", String(9), nullable=False, server_default="emergency"),
     Column("category", String(16), nullable=False),
     Column("priority", String(8), nullable=False),
     Column("note", Text),
@@ -27,6 +28,7 @@ incidents = Table(
     Column("status", String(16), nullable=False),
     Column("version", Integer, nullable=False),
     Column("signed_receipt", JSONB, nullable=False),
+    CheckConstraint("kind IN ('emergency', 'drill')", name="ck_incident_kind"),
     CheckConstraint("category IN ('medical', 'evacuation', 'supplies', 'other')", name="ck_incident_category"),
     CheckConstraint("priority IN ('normal', 'urgent')", name="ck_incident_priority"),
     CheckConstraint(

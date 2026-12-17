@@ -49,10 +49,29 @@ class RescueViewModelTest {
 
         val state = viewModel.state.value
         assertEquals(1, repository.attempts.size)
+        assertFalse(repository.attempts.single().isMobileDrill)
         assertEquals(RescueTab.HISTORY, state.tab)
+        assertFalse(state.savedLocallyForExpiredEnrollment)
         assertEquals("Test note", (state.history as SosHistory.Ready).items.single().note)
         assertFalse(state.reviewOpen)
         assertEquals("", state.note)
+    }
+
+    @Test
+    fun mobileDrillReviewSurvivesSavedStateAndConfirmsOnce() = runTest {
+        val saved = SavedStateHandle()
+        val original = RescueViewModel(saved, repository)
+        original.selectCategory(SosCategory.SUPPLIES)
+        original.reviewMobileDrill()
+        val recreated = RescueViewModel(saved, repository)
+
+        assertTrue(recreated.state.value.mobileDrill)
+        recreated.saveTestRequest()
+        recreated.saveTestRequest()
+        advanceUntilIdle()
+
+        assertTrue(repository.attempts.single().isMobileDrill)
+        assertTrue((recreated.state.value.history as SosHistory.Ready).items.single().isMobileDrill)
     }
 
     @Test
@@ -150,22 +169,41 @@ class RescueViewModelTest {
         assertEquals(2, repository.attempts.size)
     }
 
+    @Test
+    fun expiredEnrollmentSavesWithoutLocationAndOpensHistoryWithLocalOnlyNotice() = runTest {
+        repository.outcome = SosSaveOutcome.SAVED_LOCALLY_EXPIRED_ENROLLMENT
+        val viewModel = RescueViewModel(SavedStateHandle(), repository)
+        viewModel.selectCategory(SosCategory.MEDICAL)
+        viewModel.locationPermissionUnavailable()
+        viewModel.review()
+        viewModel.saveTestRequest()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(RescueTab.HISTORY, state.tab)
+        assertFalse(state.saveFailed)
+        assertTrue(state.savedLocallyForExpiredEnrollment)
+        assertEquals(null, (state.history as SosHistory.Ready).items.single().location)
+    }
+
     private class FakeRepository : SosRepository {
         private val items = MutableStateFlow(emptyList<TestSos>())
         val relayed = MutableStateFlow(emptyList<RelayedSosSummary>())
         val attempts = mutableListOf<TestSos>()
         var failNextSave = false
+        var outcome = SosSaveOutcome.SAVED
 
         override fun observeHistory() = items
         override fun observeRelayHistory() = relayed
 
-        override suspend fun save(request: TestSos) {
+        override suspend fun save(request: TestSos): SosSaveOutcome {
             attempts += request
             if (failNextSave) {
                 failNextSave = false
                 throw IOException("Local storage unavailable")
             }
             items.value = listOf(request) + items.value
+            return outcome
         }
     }
 }

@@ -642,6 +642,7 @@ paths:
     post:
       operationId: submitSos
       summary: Submit one signed SOS using messageId and immutable digest for idempotency
+      description: Encrypted payloads may mark the event kind as drill. Payloads without kind are treated as emergency.
       security:
         - deviceBearer: []
       requestBody:
@@ -721,6 +722,7 @@ paths:
     post:
       operationId: syncPending
       summary: Synchronize up to 25 messages with a per-envelope outcome
+      description: Encrypted payloads may mark the event kind as drill. Payloads without kind are treated as emergency.
       security:
         - deviceBearer: []
       requestBody:
@@ -1840,6 +1842,7 @@ components:
       required:
         - id
         - messageId
+        - kind
         - category
         - priority
         - status
@@ -1853,6 +1856,9 @@ components:
         messageId:
           type: string
           format: uuid
+        kind:
+          type: string
+          enum: [emergency, drill]
         category:
           type: string
           enum:

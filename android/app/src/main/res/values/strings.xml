@@ -8,7 +8,7 @@
     <string name="mesh_device_alias">Phone %1$d</string>
     <string name="mesh_alias_caption">Your device appears as %1$s.</string>
     <string name="mesh_stopped">Session stopped</string>
-    <string name="mesh_starting">Starting discovery…</string>
+    <string name="mesh_starting">Starting discoveryâ€¦</string>
     <string name="mesh_active">Session active</string>
     <string name="mesh_foreground_help">Keep RescueMesh open to discover and connect to nearby phones.</string>
     <string name="mesh_start">Start mesh session</string>
@@ -19,7 +19,7 @@
     <string name="mesh_empty_stopped">Start a session to look for other phones.</string>
     <string name="mesh_empty_active">No peers yet. Start RescueMesh or the transport demo on another nearby phone.</string>
     <string name="mesh_peer_nearby">Discovered</string>
-    <string name="mesh_peer_connecting">Connecting…</string>
+    <string name="mesh_peer_connecting">Connectingâ€¦</string>
     <string name="mesh_peer_verifying">Waiting for code confirmation on both phones</string>
     <string name="mesh_peer_connected">Connected</string>
     <string name="mesh_connect">Connect to %1$s</string>
@@ -30,6 +30,7 @@
     <string name="mesh_disconnect">Disconnect %1$s</string>
     <string name="mesh_drill_category">Choose a practice category</string>
     <string name="sos_queued_for_mesh">Queued locally for mesh delivery</string>
+    <string name="sos_saved_locally_expired_enrollment">Saved on this phone. Renew device enrollment in Mesh before saving a new request for upload.</string>
     <string name="sos_received_by_peer">Received by a peer</string>
     <string name="relay_title">Queued SOS relay</string>
     <string name="relay_history_title">Relayed SOS</string>
@@ -38,7 +39,7 @@
     <string name="relay_history_expired">Expired before upload.</string>
     <string name="relay_prepare">Prepare offline relay</string>
     <string name="relay_setup_help">Prepare both enrolled phones while online before relaying a queued SOS.</string>
-    <string name="relay_preparing">Checking staging credentials…</string>
+    <string name="relay_preparing">Checking staging credentialsâ€¦</string>
     <string name="relay_ready">Ready. Connect to an enrolled phone from the same exercise to relay queued SOS messages.</string>
     <string name="relay_setup_failed">Could not prepare offline relay. Check your internet connection and staging certificate.</string>
     <plurals name="relay_received_count">
@@ -50,7 +51,7 @@
         <item quantity="other">%d relayed SOS messages accepted by staging</item>
     </plurals>
     <string name="staging_upload_start">Upload test SOS to staging</string>
-    <string name="staging_upload_working">Uploading to staging…</string>
+    <string name="staging_upload_working">Uploading to stagingâ€¦</string>
     <string name="staging_upload_accepted">Accepted by staging</string>
     <string name="staging_upload_message_id">SOS message ID: %1$s</string>
     <string name="staging_upload_unavailable">This queued SOS is unavailable or has expired.</string>
@@ -73,11 +74,11 @@
     <string name="enrollment_auto_submit">Enroll automatically</string>
     <string name="enrollment_auto_closed">Automatic enrollment is unavailable. Ask the staging operator to check the server settings.</string>
     <string name="enrollment_auto_full">Automatic enrollment has reached its current limit. Try again later.</string>
-    <string name="enrollment_working">Enrolling…</string>
+    <string name="enrollment_working">Enrollingâ€¦</string>
     <string name="enrollment_not_enrolled">Not enrolled</string>
     <string name="enrollment_reset_title">Reset Enrollment</string>
-    <string name="enrollment_reset_confirmation">This stops Mesh and removes this phone’s staging identity. Your server address and SOS history stay on this phone. Previously queued SOS messages signed by the old identity may no longer be deliverable from this phone.</string>
-    <string name="enrollment_reset_working">Resetting enrollment…</string>
+    <string name="enrollment_reset_confirmation">This stops Mesh and removes this phoneâ€™s staging identity. Your server address and SOS history stay on this phone. Previously queued SOS messages signed by the old identity may no longer be deliverable from this phone.</string>
+    <string name="enrollment_reset_working">Resetting enrollmentâ€¦</string>
     <string name="enrollment_reset_failed">Could not reset enrollment. Try Reset Enrollment again.</string>
     <string name="enrollment_registered">Enrolled at %1$s. Certificate expires %2$s.</string>
     <string name="enrollment_server_missing">This build has no staging server configured.</string>
@@ -86,13 +87,13 @@
     <string name="enrollment_failed">Enrollment could not be completed. Check the staging server and internet connection.</string>
     <string name="enrollment_server_mismatch">This phone already attempted registration with a different staging server. Use the original server.</string>
     <string name="incident_status_title">Staging incident status</string>
-    <string name="incident_status_help">Look up a staging SOS submitted with this phone’s device identity.</string>
+    <string name="incident_status_help">Look up a staging SOS submitted with this phoneâ€™s device identity.</string>
     <string name="incident_message_id">SOS message ID</string>
     <string name="incident_refresh">Refresh incident status</string>
-    <string name="incident_refreshing">Refreshing…</string>
+    <string name="incident_refreshing">Refreshingâ€¦</string>
     <string name="incident_last_status">Last known status: %1$s. Message %2$s.</string>
     <string name="incident_invalid_id">Enter a valid SOS message ID.</string>
-    <string name="incident_status_auth_failed">Device authentication failed. Check this phone’s staging enrollment.</string>
+    <string name="incident_status_auth_failed">Device authentication failed. Check this phoneâ€™s staging enrollment.</string>
     <string name="incident_status_not_found">No incident with this ID is available to this device.</string>
     <string name="incident_status_failed">Could not refresh incident status. Check your connection and try again.</string>
     <string name="incident_received">Received by server</string>
@@ -115,7 +116,7 @@
     <string name="location_optional_help">Attach a GPS fix or continue without one.</string>
     <string name="location_finding">Looking for a GPS fix. Stay on this screen for up to 30 seconds. You can also continue without location.</string>
     <string name="location_permission_needed">Precise location is required for GPS. You can continue without it.</string>
-    <string name="location_disabled">Turn on your phone’s location setting and try again, or continue without it.</string>
+    <string name="location_disabled">Turn on your phoneâ€™s location setting and try again, or continue without it.</string>
     <string name="location_fix_unavailable">No recent GPS fix. Try again outdoors, or continue without one.</string>
     <string name="attach_location">Attach GPS location</string>
     <string name="retry_location">Try GPS again</string>
@@ -123,14 +124,18 @@
     <string name="remove_location">Remove location</string>
     <string name="location_app_settings">Open app settings</string>
     <string name="location_coordinates">%1$.5f, %2$.5f</string>
-    <string name="location_accuracy">Accuracy ±%1$.0f m</string>
+    <string name="location_accuracy">Accuracy Â±%1$.0f m</string>
     <string name="location_captured_at">Captured %1$s</string>
+    <string name="review_mobile_drill">Review mobile drill</string>
+    <string name="mobile_drill">Mobile drill</string>
+    <string name="save_mobile_drill">Save mobile drill</string>
+    <string name="retry_save_mobile_drill">Retry saving mobile drill</string>
     <string name="review_sos">Review test SOS</string>
     <string name="review_title">Review test SOS</string>
     <string name="review_description">This test entry is saved on this phone. An enrolled phone uploads it to staging when online. It does not contact responders.</string>
     <string name="save_sos">Save test SOS</string>
     <string name="retry_save_sos">Retry saving test SOS</string>
-    <string name="saving_sos">Saving…</string>
+    <string name="saving_sos">Savingâ€¦</string>
     <string name="save_failed">Could not save this test request. Your draft is still here. Try again.</string>
     <string name="cancel">Cancel</string>
     <string name="history_title">SOS history</string>

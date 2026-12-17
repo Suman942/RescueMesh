@@ -28,7 +28,7 @@ IncidentStatus = Literal["received", "acknowledged", "in_progress", "resolved", 
 CONDITIONAL_RESPONSES = {304: {"description": "Not modified"}}
 STATUS_TRANSITIONS = {
     "received": {"acknowledged", "dismissed"},
-    "acknowledged": {"in_progress", "dismissed"},
+    "acknowledged": {"in_progress", "resolved", "dismissed"},
     "in_progress": {"resolved", "dismissed"},
 }
 
@@ -49,6 +49,7 @@ class ListFilters(IncidentFilters):
 class Incident(BaseModel):
     id: UUID
     messageId: UUID
+    kind: Literal["emergency", "drill"]
     category: Category
     priority: Priority
     status: IncidentStatus
@@ -165,7 +166,7 @@ def incident_query(*, include_note: bool = False):
         .where(relay_records.c.incident_id == incidents.c.id).scalar_subquery().label("reported_hops")
     )
     fields = [
-        incidents.c.id, incidents.c.message_id, incidents.c.category, incidents.c.priority,
+        incidents.c.id, incidents.c.message_id, incidents.c.kind, incidents.c.category, incidents.c.priority,
         incidents.c.status, incidents.c.version, incidents.c.origin_created_at, incidents.c.received_at,
         incidents.c.latitude, incidents.c.longitude, incidents.c.accuracy_m, incidents.c.captured_at, hops,
     ]
@@ -182,7 +183,7 @@ def incident_response(row: RowMapping) -> Incident:
             accuracyM=row["accuracy_m"], capturedAt=row["captured_at"],
         )
     return Incident(
-        id=row["id"], messageId=row["message_id"], category=row["category"],
+        id=row["id"], messageId=row["message_id"], kind=row["kind"], category=row["category"],
         priority=row["priority"], status=row["status"], version=row["version"],
         createdAt=row["origin_created_at"], receivedAt=row["received_at"], note=row.get("note"),
         location=location, reportedHops=row["reported_hops"],

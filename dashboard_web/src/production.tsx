@@ -117,7 +117,11 @@ function IncidentList({ filters, cursor, expire, onOpen, onNext }: Expire & {
                   </tr></thead>
                   <tbody>{data.items.map((incident) => (
                     <tr key={incident.id}>
-                      <td><button className="incident-link" onClick={() => onOpen(incident.id)}>{incident.category} SOS</button></td>
+                      <td>
+                        <button className="incident-link" onClick={() => onOpen(incident.id)}>
+                          {incident.category} SOS{incident.kind === 'drill' && ' · Drill'}
+                        </button>
+                      </td>
                       <td><span className={'priority ' + incident.priority.toLowerCase()}>{incident.priority}</span></td>
                       <td><span className="status">{label(incident.status)}</span></td><td>{time(incident.receivedAt)}</td>
                       <td>{incident.location ? 'Reported' : 'Unavailable'}</td>
@@ -195,9 +199,11 @@ function IncidentReport({ id, csrfToken, expire, back }: Expire & { id: string; 
       {!data && !feed.denied && !feed.failed && <p role="status">Loading incident…</p>}
       {data && (
         <>
-          <header className="detail-header"><h2>{data.incident.category} SOS</h2>
+          <header className="detail-header">
+            <h2>{data.incident.category} SOS{data.incident.kind === 'drill' && ' · Drill'}</h2>
             <span className="status">{label(data.incident.status)}</span>
           </header>
+          {data.incident.kind === 'drill' && <p className="detail-section muted">This SOS was submitted as a drill.</p>}
           {incidentActions[data.incident.status].length > 0 && (
             <div className="status-actions">
               {incidentActions[data.incident.status].map((status) => (

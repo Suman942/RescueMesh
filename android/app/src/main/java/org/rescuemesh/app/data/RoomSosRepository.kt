@@ -4,10 +4,12 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.rescuemesh.app.ExpiredSosEnrollment
 import org.rescuemesh.app.SosCategory
 import org.rescuemesh.app.ReceivedDemoSosStore
 import org.rescuemesh.app.SosLocation
 import org.rescuemesh.app.SosRepository
+import org.rescuemesh.app.SosSaveOutcome
 import org.rescuemesh.app.TestSos
 
 internal class RoomSosRepository(
@@ -35,14 +37,21 @@ internal class RoomSosRepository(
                 receivedByPeer = receivedByPeer,
                 drillSavedBy = entry.drillSavedBy,
                 drillReceivedFrom = entry.drillReceivedFrom,
+                isMobileDrill = entry.isMobileDrill,
             )
         }
     }
 
-    override suspend fun save(request: TestSos) {
-        if (dao.findById(request.id.toString()) == null) {
-            dao.saveOrigin(request.toEntity(), sealForOutbox(request))
+    override suspend fun save(request: TestSos): SosSaveOutcome {
+        if (dao.findById(request.id.toString()) != null) return SosSaveOutcome.SAVED
+        val frame = try {
+            sealForOutbox(request)
+        } catch (_: ExpiredSosEnrollment) {
+            dao.saveOrigin(request.toEntity(), null)
+            return SosSaveOutcome.SAVED_LOCALLY_EXPIRED_ENROLLMENT
         }
+        dao.saveOrigin(request.toEntity(), frame)
+        return SosSaveOutcome.SAVED
     }
 
     override suspend fun persist(request: TestSos): Boolean = dao.persistDemo(request.toEntity())
@@ -78,5 +87,6 @@ internal class RoomSosRepository(
                 fixCapturedAtMillis = location?.capturedAt?.toEpochMilli(),
                 drillSavedBy = drillSavedBy,
                 drillReceivedFrom = drillReceivedFrom,
+                isMobileDrill = isMobileDrill,
             )
 }
